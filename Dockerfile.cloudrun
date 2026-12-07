@@ -1,0 +1,43 @@
+# Single-container Google Cloud Run image (React + Vite + FastAPI + Nginx)
+# Serves static frontend and proxies /api/* to FastAPI on Cloud Run's $PORT.
+
+FROM node:20-alpine AS frontend-builder
+WORKDIR /frontend
+
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY index.html vite.config.js ./
+COPY public ./public
+COPY src ./src
+
+RUN npm run build
+
+FROM python:3.12-slim
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PORT=8080 \
+    DATA_DIR=/tmp/business-website-data
+
+RUN apt-get update -y \
+    && apt-get install -y --no-install-recommends nginx gettext-base \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -f /etc/nginx/sites-enabled/default
+
+COPY backend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/app ./app
+COPY --from=frontend-builder /frontend/dist /usr/share/nginx/html
+COPY deploy/cloudrun/nginx.conf.template /etc/nginx/templates/business-website.conf.template
+COPY deploy/cloudrun/start.sh /app/start.sh
+
+RUN sed -i 's/\r$//' /app/start.sh /etc/nginx/templates/business-website.conf.template \
+    && chmod +x /app/start.sh \
+    && mkdir -p /tmp/business-website-data
+
+EXPOSE 8080
+
+CMD ["/app/start.sh"]

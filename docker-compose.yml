@@ -1,0 +1,31 @@
+services:
+  business_website_backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: business_website_backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DATA_DIR: /app/data
+    volumes:
+      - ./backend/data:/app/data
+    networks:
+      - web_proxy
+
+  business_website_frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: business_website_frontend
+    restart: unless-stopped
+    depends_on:
+      business_website_backend:
+        condition: service_healthy
+    networks:
+      - web_proxy
+
+networks:
+  web_proxy:
+    external: true

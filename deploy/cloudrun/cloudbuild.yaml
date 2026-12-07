@@ -1,0 +1,13 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-f'
+      - 'Dockerfile.cloudrun'
+      - '-t'
+      - '${_IMAGE_URI}'
+      - '.'
+images:
+  - '${_IMAGE_URI}'
+substitutions:
+  _IMAGE_URI: 'asia-south1-docker.pkg.dev/$PROJECT_ID/web-apps/business-website:latest'

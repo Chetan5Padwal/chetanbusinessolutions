@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+backend/.venv/
+backend/__pycache__/
+backend/app/__pycache__/
+backend/tests/__pycache__/
+.pytest_cache/
+
+# Runtime logs & local submission records
+backend/data/
+
+# Build output
+dist/
+
+# Local environment files & secrets
+.env
+backend/.env
+.env.local
+.env.*.local
+*.pem
+*.tar.gz
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

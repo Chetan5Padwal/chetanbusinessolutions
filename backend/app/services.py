@@ -1,0 +1,185 @@
+"""Storage, optional SMTP notification, Gemini AI chat, and WhatsApp services."""
+
+from __future__ import annotations
+
+import json
+import re
+import smtplib
+import time
+import uuid
+from collections import defaultdict, deque
+from datetime import datetime, timezone
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from .config import Settings
+from .knowledge import answer_from_faq_fallback, build_system_instruction
+
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+
+
+class SlidingWindowRateLimiter:
+    """Lightweight per-IP sliding-window rate limiter for chat abuse protection."""
+
+    def __init__(self, window_seconds: int = 60) -> None:
+        self.window_seconds = window_seconds
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, client_key: str, max_requests: int) -> bool:
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        bucket = self._hits[client_key]
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= max_requests:
+            return False
+        bucket.append(now)
+        return True
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def generate_reference(prefix: str) -> str:
+    date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
+    token = uuid.uuid4().hex[:6].upper()
+    return f"{prefix}-{date_part}-{token}"
+
+
+def append_jsonl_record(data_dir: Path, filename: str, record: dict[str, Any]) -> Path:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    target = data_dir / filename
+    with target.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return target
+
+
+def normalize_whatsapp_digits(raw: str) -> str:
+    return re.sub(r"\D", "", raw or "")
+
+
+def is_whatsapp_configured(raw: str) -> bool:
+    digits = normalize_whatsapp_digits(raw)
+    return 10 <= len(digits) <= 15
+
+
+def build_whatsapp_url(raw_number: str, message: str) -> str | None:
+    if not is_whatsapp_configured(raw_number):
+        return None
+    digits = normalize_whatsapp_digits(raw_number)
+    return f"https://wa.me/{digits}?text={quote(message, safe='')}"
+
+
+def format_amount(amount: float) -> str:
+    return str(int(amount)) if amount.is_integer() else f"{amount:.2f}"
+
+
+def build_utr_whatsapp_message(
+    *,
+    reference_id: str,
+    name: str,
+    amount: float,
+    utr: str,
+    purpose: str = "",
+    notes: str = "",
+) -> str:
+    lines = [
+        "Hello! I have completed a payment. Here are the details for verification:",
+        f"• Ref ID: {reference_id}",
+        f"• Name / Business: {name}",
+        f"• Amount Paid: ₹{format_amount(amount)}",
+        f"• UTR / Reference No: {utr}",
+    ]
+    if purpose:
+        lines.append(f"• Purpose / Solution: {purpose}")
+    if notes:
+        lines.append(f"• Notes: {notes}")
+    return "\n".join(lines)
+
+
+def send_smtp_notification(
+    settings: Settings,
+    *,
+    subject: str,
+    body: str,
+) -> bool:
+    """Sends a plain-text notification email ONLY when SMTP is configured."""
+    if not settings.smtp_configured:
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = settings.smtp_from_email or settings.smtp_user
+    msg["To"] = settings.notify_email
+    msg.set_content(body)
+
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+            server.starttls()
+            server.login(settings.smtp_user, settings.smtp_password)
+            server.send_message(msg)
+        return True
+    except Exception:
+        return False
+
+
+async def generate_chat_reply(
+    settings: Settings,
+    *,
+    message: str,
+    history: list[dict[str, str]],
+) -> tuple[str, str, str | None]:
+    """Generates a grounded FAQ assistant reply using Gemini API when configured,
+    or falls back gracefully to the built-in grounded FAQ matcher.
+
+    Returns `(reply_text, mode, model_name)`.
+    """
+    if not settings.gemini_configured:
+        return answer_from_faq_fallback(message), "faq_fallback", None
+
+    contents: list[dict[str, Any]] = []
+    for turn in history[-6:]:
+        gemini_role = "model" if turn.get("role") == "assistant" else "user"
+        contents.append(
+            {
+                "role": gemini_role,
+                "parts": [{"text": turn.get("content", "")}],
+            }
+        )
+    contents.append({"role": "user", "parts": [{"text": message}]})
+
+    payload = {
+        "systemInstruction": {"parts": [{"text": build_system_instruction()}]},
+        "contents": contents,
+        "generationConfig": {
+            "temperature": 0.3,
+            "maxOutputTokens": 320,
+        },
+    }
+
+    url = f"{GEMINI_API_BASE}/{settings.gemini_model}:generateContent"
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                url,
+                params={"key": settings.gemini_api_key},
+                json=payload,
+            )
+            response.raise_for_status()
+            data = response.json()
+
+        candidates = data.get("candidates") or []
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        text = "".join(part.get("text", "") for part in parts).strip()
+        if text:
+            return text, "gemini", settings.gemini_model
+    except Exception:
+        pass
+
+    return answer_from_faq_fallback(message), "faq_fallback", None

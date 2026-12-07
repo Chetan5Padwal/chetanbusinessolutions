@@ -1,0 +1,37 @@
+(business_website_routes) {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        -Server
+    }
+
+    @business_backend {
+        path /api/*
+    }
+    handle @business_backend {
+        reverse_proxy business_website_backend:8000 {
+            header_up X-Real-IP {remote_host}
+            header_up CF-Connecting-IP {http.request.header.CF-Connecting-IP}
+        }
+    }
+
+    handle {
+        reverse_proxy business_website_frontend:80
+    }
+}
+
+chetanbusinessolutions.in {
+    import business_website_routes
+}
+
+www.chetanbusinessolutions.in {
+    redir https://chetanbusinessolutions.in{uri} permanent
+}
+
+business.13-203-121-215.sslip.io {
+    import business_website_routes
+}
