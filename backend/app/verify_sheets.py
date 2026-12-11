@@ -53,9 +53,12 @@ def main() -> int:
         source="Website",
         name="Test Lead",
         business_name="Chetan Business Solutions",
-        contact="chetanpadwal9725@gmail.com",
+        mobile="+91 74209 53494",
+        email="chetanpadwal9725@gmail.com",
         message="Sample test row from verify_sheets confirming auto-update works!",
         email_status="sent",
+        whatsapp_greeting="Pending (1-Click)",
+        whatsapp_reply_url="https://wa.me/917420953494?text=Hello%20Test%20Lead%2C%20thank%20you%20for%20contacting%20Chetan%20Business%20Solutions.",
         lead_status="New",
         notes="Safe to delete this test row",
     )

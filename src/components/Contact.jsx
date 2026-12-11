@@ -27,7 +27,8 @@ import {
 const INITIAL_CONTACT_FORM = {
   name: '',
   businessName: '',
-  contact: '',
+  mobile: '',
+  email: '',
   message: '',
 };
 
@@ -305,27 +306,53 @@ export default function Contact() {
                 </div>
               </div>
 
-              <div className="field">
-                <label htmlFor="contact-info" className="field__label">
-                  Email or Phone Number
-                </label>
-                <input
-                  id="contact-info"
-                  name="contact"
-                  type="text"
-                  autoComplete="email"
-                  className={`field__input ${errors.contact ? 'field__input--error' : ''}`}
-                  placeholder="you@example.com or +91 98765 43210"
-                  value={values.contact}
-                  onChange={handleChange}
-                  aria-invalid={Boolean(errors.contact)}
-                  aria-describedby={errors.contact ? 'contact-info-error' : undefined}
-                />
-                {errors.contact && (
-                  <span id="contact-info-error" className="field__error">
-                    {errors.contact}
-                  </span>
-                )}
+              <div className="form-row-2">
+                <div className="field">
+                  <label htmlFor="contact-mobile" className="field__label">
+                    Mobile Number
+                  </label>
+                  <input
+                    id="contact-mobile"
+                    name="mobile"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    className={`field__input ${errors.mobile ? 'field__input--error' : ''}`}
+                    placeholder="+91 98765 43210"
+                    value={values.mobile}
+                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.mobile)}
+                    aria-describedby={errors.mobile ? 'contact-mobile-error' : undefined}
+                  />
+                  {errors.mobile && (
+                    <span id="contact-mobile-error" className="field__error">
+                      {errors.mobile}
+                    </span>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="contact-email" className="field__label">
+                    Email Address <span className="field__optional">(optional)</span>
+                  </label>
+                  <input
+                    id="contact-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    className={`field__input ${errors.email ? 'field__input--error' : ''}`}
+                    placeholder="you@example.com"
+                    value={values.email}
+                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'contact-email-error' : undefined}
+                  />
+                  {errors.email && (
+                    <span id="contact-email-error" className="field__error">
+                      {errors.email}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="field">
@@ -381,6 +408,22 @@ export default function Contact() {
                 )}
                 <div>
                   <p>{submitState.text}</p>
+                  {submitState.type === 'success' &&
+                    whatsAppReady &&
+                    submittedWhatsAppUrl && (
+                      <div className="form-actions" style={{ marginTop: 10 }}>
+                        <a
+                          href={submittedWhatsAppUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn--whatsapp btn--sm"
+                          onClick={notifyWhatsAppEnquiryStarted}
+                        >
+                          <MessageCircle size={15} aria-hidden="true" />
+                          Continue on WhatsApp
+                        </a>
+                      </div>
+                    )}
                   {submitState.type === 'demo' && (
                     <div className="form-actions" style={{ marginTop: 10 }}>
                       {whatsAppReady && submittedWhatsAppUrl && (

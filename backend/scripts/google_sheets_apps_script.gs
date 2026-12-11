@@ -1,18 +1,23 @@
 /**
  * Chetan Business Solutions — Auto-Updatable Customer Enquiries Webhook
  *
- * Setup (takes ~60 seconds):
- * 1. Open your Google Sheet:
- *    https://docs.google.com/spreadsheets/d/1qUGk1CIEZeIlIULBeOaRhPRzB1ydbmzYz2gOpVF9Wi0/edit
- * 2. Click: Extensions -> Apps Script
- * 3. Delete any default code and paste this entire script.
- * 4. Replace WEBHOOK_SECRET below with the exact same secret you set for
- *    GOOGLE_SHEETS_WEBHOOK_SECRET in backend/.env.
- * 5. Click: Deploy -> New deployment -> Select type: Web app
- *      - Execute as: Me
- *      - Who has access: Anyone
- * 6. Authorize once and copy the generated Web App URL (ends with /exec)
- *    into GOOGLE_SHEETS_WEBHOOK_URL in backend/.env.
+ * Columns (Enquiries tab, A–M):
+ *   A: Reference ID
+ *   B: Received At (IST)
+ *   C: Source
+ *   D: Name
+ *   E: Business Name
+ *   F: Mobile No
+ *   G: Email
+ *   H: Message
+ *   I: Email Alert
+ *   J: WhatsApp Greeting   (Sent (Auto) / Pending (1-Click) / Sent (Manual) / Not Applicable)
+ *   K: Quick WhatsApp Reply (Clickable "Send Greeting ↗" link that opens WhatsApp Business)
+ *   L: Lead Status
+ *   M: Follow-Up Notes
+ *
+ * After editing this script in Extensions -> Apps Script:
+ *   Save -> Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy
  */
 
 const SHEET_NAME = 'Enquiries';
@@ -31,15 +36,22 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sheet = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
 
+    const quickReplyCell = body.whatsapp_reply_url
+      ? '=HYPERLINK("' + String(body.whatsapp_reply_url).replace(/"/g, '%22') + '", "Send Greeting ↗")'
+      : '';
+
     sheet.appendRow([
       body.reference_id || '',
       body.received_at_ist || new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
       body.source || 'Website',
       body.name || '',
       body.business_name || '-',
-      body.contact || '',
+      body.mobile || body.contact || '',
+      body.email || '',
       body.message || '',
       body.email_alert || 'Not Configured',
+      body.whatsapp_greeting || 'Not Applicable',
+      quickReplyCell,
       body.lead_status || 'New',
       body.notes || '',
     ]);

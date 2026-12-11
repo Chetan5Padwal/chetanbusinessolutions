@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import smtplib
+from email.message import EmailMessage
 from pathlib import Path
+from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -15,17 +21,32 @@ def make_client(
     tmp_path: Path,
     whatsapp_number: str = "",
     chat_rate_limit_per_min: int = 20,
+    smtp_configured: bool = False,
+    google_sheets_webhook_url: str = "",
+    whatsapp_verify_token: str = "",
+    whatsapp_access_token: str = "",
+    whatsapp_phone_number_id: str = "",
+    whatsapp_enquiry_template_name: str = "",
 ) -> TestClient:
     settings = Settings(
         app_name="Test Business API",
         data_dir=tmp_path / "data",
         whatsapp_number=whatsapp_number,
+        whatsapp_verify_token=whatsapp_verify_token,
+        whatsapp_access_token=whatsapp_access_token,
+        whatsapp_phone_number_id=whatsapp_phone_number_id,
+        whatsapp_app_secret="",
+        whatsapp_enquiry_template_name=whatsapp_enquiry_template_name,
+        google_sheets_webhook_url=google_sheets_webhook_url,
         gemini_api_key="",
         chat_rate_limit_per_min=chat_rate_limit_per_min,
-        smtp_host="",
-        smtp_user="",
-        smtp_password="",
-        notify_email="",
+        smtp_host="smtp.gmail.com" if smtp_configured else "",
+        smtp_user="owner@gmail.com" if smtp_configured else "",
+        smtp_password="abcd efgh ijkl mnop" if smtp_configured else "",
+        notify_email="owner@gmail.com" if smtp_configured else "",
+        smtp_from_email="owner@gmail.com" if smtp_configured else "",
+        smtp_from_name="Chetan Business Solutions",
+        send_customer_email_ack=True,
     )
     return TestClient(create_app(settings_override=settings))
 
@@ -58,6 +79,7 @@ def test_create_enquiry_success_and_logs_jsonl(tmp_path: Path) -> None:
     assert body["reference_id"].startswith("ENQ-")
     assert body["stored"] is True
     assert body["email_sent"] is False
+    assert body["whatsapp_greeting_status"] == "Pending (1-Click)"
 
     log_file = tmp_path / "data" / "enquiries.jsonl"
     assert log_file.exists()
@@ -139,3 +161,240 @@ def test_chat_endpoint_rate_limit(tmp_path: Path) -> None:
     assert client.post("/api/chat", json={"message": "Hi"}).status_code == 200
     assert client.post("/api/chat", json={"message": "Solutions?"}).status_code == 200
     assert client.post("/api/chat", json={"message": "Third request"}).status_code == 429
+
+
+def test_enquiry_with_email_sends_owner_and_customer_ack_emails(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    sent_messages: list[EmailMessage] = []
+
+    class _FakeSmtp:
+        def __enter__(self) -> _FakeSmtp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def ehlo(self) -> None:
+            return None
+
+        def starttls(self, context: object = None) -> None:
+            return None
+
+        def login(self, user: str, password: str) -> None:
+            assert password == "abcdefghijklmnop"
+
+        def send_message(self, msg: EmailMessage) -> None:
+            sent_messages.append(msg)
+
+    monkeypatch.setattr(smtplib, "SMTP", lambda *args, **kwargs: _FakeSmtp())
+
+    client = make_client(
+        tmp_path,
+        whatsapp_number="917420953494",
+        smtp_configured=True,
+    )
+    res = client.post(
+        "/api/enquiries",
+        json={
+            "name": "Sneha Patil",
+            "business_name": "Patil Diagnostics",
+            "contact": "sneha@example.com",
+            "message": "Need a medical ordering website for our store.",
+        },
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["email_sent"] is True
+    assert body["customer_notified"] is True
+    assert body["customer_notify_channel"] == "email"
+    assert body["whatsapp_greeting_status"] == "Not Applicable"
+    assert "confirmation email has been sent" in body["message"]
+
+    # 1st email goes to owner, 2nd email goes to customer
+    assert len(sent_messages) == 2
+    assert sent_messages[0]["To"] == "owner@gmail.com"
+    assert sent_messages[0]["Reply-To"] == "sneha@example.com"
+    assert sent_messages[1]["To"] == "sneha@example.com"
+    assert "get back to you shortly" in sent_messages[1]["Subject"]
+
+
+def test_enquiry_with_mobile_sends_whatsapp_template_and_syncs_sheet(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    http_calls: list[dict[str, Any]] = []
+
+    class _FakeResponse:
+        status_code = 200
+        text = '{"ok": true}'
+
+        def json(self) -> dict[str, Any]:
+            return {"ok": True}
+
+    def fake_post(url: str, **kwargs: Any) -> _FakeResponse:
+        http_calls.append({"url": url, "json": kwargs.get("json")})
+        return _FakeResponse()
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+
+    client = make_client(
+        tmp_path,
+        whatsapp_number="917420953494",
+        whatsapp_access_token="EAAG-token",
+        whatsapp_phone_number_id="123456789",
+        whatsapp_enquiry_template_name="enquiry_acknowledgement",
+        google_sheets_webhook_url="https://script.google.com/macros/s/test/exec",
+    )
+    res = client.post(
+        "/api/enquiries",
+        json={
+            "name": "Ramesh Deshmukh",
+            "business_name": "Mobile Shopee",
+            "contact": "98765 43210",
+            "message": "Looking for an inventory and billing website.",
+        },
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["customer_notified"] is True
+    assert body["customer_notify_channel"] == "whatsapp"
+    assert body["whatsapp_greeting_status"] == "Sent (Auto)"
+    assert body["sheet_synced"] is True
+
+    # Verify WhatsApp template call + Google Sheets webhook call
+    wa_call = next(c for c in http_calls if "graph.facebook.com" in c["url"])
+    assert wa_call["json"]["to"] == "919876543210"
+    assert wa_call["json"]["type"] == "template"
+    assert wa_call["json"]["template"]["name"] == "enquiry_acknowledgement"
+
+    sheet_call = next(c for c in http_calls if "script.google.com" in c["url"])
+    assert sheet_call["json"]["name"] == "Ramesh Deshmukh"
+    assert sheet_call["json"]["whatsapp_greeting"] == "Sent (Auto)"
+    assert sheet_call["json"]["whatsapp_reply_url"].startswith("https://wa.me/919876543210?text=")
+
+
+def test_whatsapp_webhook_verification_and_auto_reply(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    wa_calls: list[dict[str, Any]] = []
+
+    class _FakeResp:
+        status_code = 200
+        text = "{}"
+
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **kw: (wa_calls.append({"url": url, "json": kw.get("json")}), _FakeResp())[1],
+    )
+
+    client = make_client(
+        tmp_path,
+        whatsapp_verify_token="secret-verify",
+        whatsapp_access_token="EAAG-token",
+        whatsapp_phone_number_id="999888",
+    )
+    verify = client.get(
+        "/api/whatsapp/webhook",
+        params={"hub.mode": "subscribe", "hub.verify_token": "secret-verify", "hub.challenge": "42"},
+    )
+    assert verify.status_code == 200
+    assert verify.text == "42"
+
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "contacts": [{"wa_id": "919876543210", "profile": {"name": "Amit"}}],
+                            "messages": [
+                                {
+                                    "from": "919876543210",
+                                    "id": "wamid.1",
+                                    "timestamp": "1733440000",
+                                    "type": "text",
+                                    "text": {"body": "Hello, need a website"},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    res = client.post("/api/whatsapp/webhook", json=payload)
+    assert res.status_code == 200
+    assert res.json() == {"ok": True, "processed": 1, "replied": 1}
+    assert wa_calls[0]["json"]["to"] == "919876543210"
+
+
+def test_enquiry_with_separate_mobile_and_email_fields(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    sent_emails: list[EmailMessage] = []
+    sheet_calls: list[dict[str, Any]] = []
+
+    class _FakeSmtp:
+        def __enter__(self) -> _FakeSmtp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def ehlo(self) -> None:
+            return None
+
+        def starttls(self, context: object = None) -> None:
+            return None
+
+        def login(self, user: str, password: str) -> None:
+            return None
+
+        def send_message(self, msg: EmailMessage) -> None:
+            sent_emails.append(msg)
+
+    class _FakeSheetResp:
+        status_code = 200
+        text = '{"ok": true}'
+
+        def json(self) -> dict[str, Any]:
+            return {"ok": True}
+
+    monkeypatch.setattr(smtplib, "SMTP", lambda *args, **kwargs: _FakeSmtp())
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **kw: (sheet_calls.append(kw.get("json") or {}), _FakeSheetResp())[1],
+    )
+
+    client = make_client(
+        tmp_path,
+        whatsapp_number="917420953494",
+        smtp_configured=True,
+        google_sheets_webhook_url="https://script.google.com/macros/s/test/exec",
+    )
+    res = client.post(
+        "/api/enquiries",
+        json={
+            "name": "Nikhil Joshi",
+            "business_name": "Joshi Pharmacy",
+            "mobile": "+91 98765 43210",
+            "email": "nikhil@example.com",
+            "message": "Looking for a medical store ordering website.",
+        },
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["customer_notified"] is True
+    assert body["customer_notify_channel"] == "email"
+    assert body["whatsapp_greeting_status"] == "Pending (1-Click)"
+    assert body["sheet_synced"] is True
+    assert len(sent_emails) == 2
+    owner_email_raw = sent_emails[0].as_string()
+    assert "Send WhatsApp Greeting" in owner_email_raw
+    assert "https://wa.me/919876543210?text=" in owner_email_raw
+    assert sheet_calls[0]["mobile"] == "+91 98765 43210"
+    assert sheet_calls[0]["email"] == "nikhil@example.com"
+    assert sheet_calls[0]["whatsapp_greeting"] == "Pending (1-Click)"
+    assert sheet_calls[0]["whatsapp_reply_url"].startswith("https://wa.me/919876543210?text=")

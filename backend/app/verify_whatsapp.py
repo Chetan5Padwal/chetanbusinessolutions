@@ -3,7 +3,7 @@
 Usage:
     cd backend
     .\\.venv\\Scripts\\python.exe -m app.verify_whatsapp
-    .\\.venv\\Scripts\\python.exe -m app.verify_whatsapp --send-test 917840973494
+    .\\.venv\\Scripts\\python.exe -m app.verify_whatsapp --send-test 917420953494
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def main() -> int:
         "--send-test",
         metavar="PHONE_DIGITS",
         default="",
-        help="Send a live test auto-reply message to this WhatsApp number (digits with country code, e.g. 917840973494).",
+        help="Send a live test auto-reply message to this WhatsApp number (digits with country code, e.g. 917420953494).",
     )
     args = parser.parse_args()
 

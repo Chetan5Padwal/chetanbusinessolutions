@@ -41,9 +41,13 @@ def append_enquiry_to_google_sheet(
     source: str,
     name: str,
     business_name: str,
-    contact: str,
+    mobile: str = "",
+    email: str = "",
+    contact: str = "",
     message: str,
     email_status: str,
+    whatsapp_greeting: str = "Not Applicable",
+    whatsapp_reply_url: str = "",
     lead_status: str = "New",
     notes: str = "",
 ) -> SheetSyncResult:
@@ -57,6 +61,7 @@ def append_enquiry_to_google_sheet(
         "not_configured": "Not Configured",
     }.get(email_status, email_status)
 
+    resolved_contact = contact or " / ".join(part for part in (mobile, email) if part)
     payload = {
         "secret": settings.google_sheets_webhook_secret,
         "reference_id": reference_id,
@@ -64,9 +69,13 @@ def append_enquiry_to_google_sheet(
         "source": source,
         "name": name,
         "business_name": business_name or "-",
-        "contact": contact,
+        "mobile": mobile or "",
+        "email": email or "",
+        "contact": resolved_contact,
         "message": message,
         "email_alert": email_label,
+        "whatsapp_greeting": whatsapp_greeting or "Not Applicable",
+        "whatsapp_reply_url": whatsapp_reply_url or "",
         "lead_status": lead_status,
         "notes": notes,
     }

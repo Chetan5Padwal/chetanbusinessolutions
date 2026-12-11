@@ -164,16 +164,16 @@ export const siteConfig = {
     heading: 'Start an Enquiry',
     intro:
       'Share your website or business solution requirement using the form below, or reach out directly on WhatsApp.',
-    phone: '+91 78409 73494',
+    phone: '+91 74209 53494',
     email: 'chetanpadwal9725@gmail.com',
-    whatsappDisplay: '+91 78409 73494',
+    whatsappDisplay: '+91 74209 53494',
     /**
      * Digits only with country code (no +, spaces, or dashes).
      * Example for India: '919876543210'
      * Leave empty while using placeholder data; the UI will show a safe
      * preview and copyable message instead of linking to a fake number.
      */
-    whatsappNumber: '917840973494',
+    whatsappNumber: '917420953494',
     whatsappDefaultMessage:
       'Hello! I visited your website and would like to enquire about a website or digital solution for my business.',
     /**

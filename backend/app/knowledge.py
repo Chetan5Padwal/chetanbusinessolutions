@@ -12,8 +12,8 @@ from dataclasses import dataclass
 BUSINESS_FACTS = {
     "domain": "chetanbusinessolutions.in",
     "email": "chetanpadwal9725@gmail.com",
-    "phone_display": "+91 78409 73494",
-    "whatsapp_display": "+91 78409 73494",
+    "phone_display": "+91 74209 53494",
+    "whatsapp_display": "+91 74209 53494",
     "upi_id": "paytm.s4miozz@pty",
     "upi_payee": "Chetan Sahadev Padwal",
     "solutions": [

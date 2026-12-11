@@ -43,7 +43,15 @@ export function buildWhatsAppUrl(rawNumber, message) {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
-export function buildEnquiryWhatsAppMessage({ referenceId, name, businessName, contact, message }) {
+export function buildEnquiryWhatsAppMessage({
+  referenceId,
+  name,
+  businessName,
+  mobile,
+  email,
+  contact,
+  message,
+}) {
   const lines = [
     'Hello! I would like to make an enquiry:',
   ];
@@ -56,7 +64,13 @@ export function buildEnquiryWhatsAppMessage({ referenceId, name, businessName, c
   if (businessName?.trim()) {
     lines.push(`• Business: ${businessName.trim()}`);
   }
-  if (contact?.trim()) {
+  if (mobile?.trim()) {
+    lines.push(`• Mobile: ${mobile.trim()}`);
+  }
+  if (email?.trim()) {
+    lines.push(`• Email: ${email.trim()}`);
+  }
+  if (!mobile?.trim() && !email?.trim() && contact?.trim()) {
     lines.push(`• Contact: ${contact.trim()}`);
   }
   if (message?.trim()) {
@@ -95,11 +109,16 @@ export function validateContactForm(values) {
     errors.name = 'Please enter your name (at least 2 characters).';
   }
 
-  const contactValue = (values.contact || '').trim();
-  if (!contactValue) {
-    errors.contact = 'Please enter your email address or phone number.';
-  } else if (!EMAIL_PATTERN.test(contactValue) && !PHONE_PATTERN.test(contactValue)) {
-    errors.contact = 'Please enter a valid email address or phone number.';
+  const mobileValue = (values.mobile || '').trim();
+  if (!mobileValue) {
+    errors.mobile = 'Please enter your mobile number.';
+  } else if (!PHONE_PATTERN.test(mobileValue)) {
+    errors.mobile = 'Please enter a valid mobile number (e.g. +91 98765 43210).';
+  }
+
+  const emailValue = (values.email || '').trim();
+  if (emailValue && !EMAIL_PATTERN.test(emailValue)) {
+    errors.email = 'Please enter a valid email address.';
   }
 
   if (!values.message || values.message.trim().length < 10) {
@@ -159,7 +178,12 @@ export async function submitContactEnquiry(payload, contactConfig) {
       body: JSON.stringify({
         name: payload.name,
         business_name: payload.businessName || '',
-        contact: payload.contact,
+        mobile: (payload.mobile || '').trim(),
+        email: (payload.email || '').trim(),
+        contact:
+          (payload.mobile || '').trim() ||
+          (payload.email || '').trim() ||
+          (payload.contact || '').trim(),
         message: payload.message,
       }),
     });
