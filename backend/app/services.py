@@ -24,6 +24,9 @@ from .knowledge import (
 )
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+VERTEX_EXPRESS_API_BASE = (
+    "https://aiplatform.googleapis.com/v1/publishers/google/models"
+)
 
 
 class SlidingWindowRateLimiter:
@@ -173,7 +176,12 @@ async def generate_chat_reply(
         },
     }
 
-    url = f"{GEMINI_API_BASE}/{settings.gemini_model}:generateContent"
+    api_base = (
+        VERTEX_EXPRESS_API_BASE
+        if settings.gemini_api_key.startswith("AQ.")
+        else GEMINI_API_BASE
+    )
+    url = f"{api_base}/{settings.gemini_model}:generateContent"
 
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
