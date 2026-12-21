@@ -349,5 +349,10 @@ export async function sendChatMessage({ message, history = [] }, contactConfig) 
     reply: data.reply,
     mode: data.mode || 'faq_fallback',
     model: data.model || null,
+    suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
+    suggestedSolution: data.suggested_solution || null,
+    whatsappUrl: data.whatsapp_url || null,
+    leadCaptured: Boolean(data.lead_captured),
+    leadReferenceId: data.lead_reference_id || null,
   };
 }

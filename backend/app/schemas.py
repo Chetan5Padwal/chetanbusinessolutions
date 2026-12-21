@@ -148,3 +148,8 @@ class ChatResponse(BaseModel):
     reply: str
     mode: Literal["gemini", "faq_fallback"]
     model: str | None = None
+    suggestions: list[str] = Field(default_factory=list)
+    suggested_solution: str | None = None
+    whatsapp_url: str | None = None
+    lead_captured: bool = False
+    lead_reference_id: str | None = None

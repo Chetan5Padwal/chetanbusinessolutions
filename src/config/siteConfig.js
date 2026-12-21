@@ -199,15 +199,15 @@ export const siteConfig = {
   chatbot: {
     enabled: true,
     buttonLabel: 'Ask AI',
-    title: 'AI FAQ Assistant',
-    subtitle: 'Quick answers on our solutions, payments & enquiries',
+    title: 'CBS Smart Assistant',
+    subtitle: 'Instant answers on solutions, pricing & demos',
     greeting:
-      'Hello! Ask me about our websites, the 10 digital solutions we offer, UPI/UTR payment steps, or how to get in touch.',
+      'Hello! Welcome to **Chetan Business Solutions**. Ask me about websites, medical/shop ordering portals, coaching portals, Google Sheets CRM, AI chatbots, pricing, or drop your mobile number for a quick callback!',
     quickPrompts: [
       'What solutions do you offer?',
-      'How do I pay and share UTR?',
-      'How can I contact you?',
-      'How do I request a quote?',
+      'Medical / Shop website?',
+      'Pricing & timeline?',
+      'AI Chatbot for my site?',
     ],
   },
 

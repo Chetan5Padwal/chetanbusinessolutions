@@ -398,3 +398,110 @@ def test_enquiry_with_separate_mobile_and_email_fields(
     assert sheet_calls[0]["email"] == "nikhil@example.com"
     assert sheet_calls[0]["whatsapp_greeting"] == "Pending (1-Click)"
     assert sheet_calls[0]["whatsapp_reply_url"].startswith("https://wa.me/919876543210?text=")
+
+
+def test_chat_intelligent_typo_tolerance_context_memory_and_hinglish(tmp_path: Path) -> None:
+    client = make_client(tmp_path, whatsapp_number="917420953494")
+
+    # 1. Typo tolerance ("medcal" -> Medical Store) + dynamic follow-ups + WhatsApp CTA
+    res1 = client.post("/api/chat", json={"message": "Need a medcal stor website"})
+    assert res1.status_code == 200
+    body1 = res1.json()
+    assert "Medical Store Digital Ordering Website" in body1["reply"]
+    assert body1["suggested_solution"] == "Medical Store Digital Ordering Website"
+    assert len(body1["suggestions"]) >= 2
+    assert body1["whatsapp_url"].startswith("https://wa.me/917420953494?text=")
+
+    # 2. Multi-turn context memory: follow-up pricing remembers Medical Store
+    res2 = client.post(
+        "/api/chat",
+        json={
+            "message": "kitna kharcha aayega?",
+            "history": [
+                {"role": "user", "content": "Need a medical store website"},
+                {"role": "assistant", "content": body1["reply"]},
+            ],
+        },
+    )
+    assert res2.status_code == 200
+    body2 = res2.json()
+    assert "Medical Store" in body2["reply"]
+    assert "₹" in body2["reply"]
+    assert body2["suggested_solution"] == "Medical Store Digital Ordering Website"
+
+    # 3. Sensitive data safety guardrail
+    res3 = client.post("/api/chat", json={"message": "my upi pin is 123456"})
+    assert res3.status_code == 200
+    body3 = res3.json()
+    assert "never share" in body3["reply"].lower()
+    assert body3["lead_captured"] is False
+
+
+def test_chat_auto_captures_visitor_mobile_to_email_and_google_sheet(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    sent_emails: list[EmailMessage] = []
+    sheet_calls: list[dict[str, Any]] = []
+
+    class _FakeSmtp:
+        def __enter__(self) -> _FakeSmtp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def ehlo(self) -> None:
+            return None
+
+        def starttls(self, context: object = None) -> None:
+            return None
+
+        def login(self, user: str, password: str) -> None:
+            return None
+
+        def send_message(self, msg: EmailMessage) -> None:
+            sent_emails.append(msg)
+
+    class _FakeSheetResp:
+        status_code = 200
+        text = '{"ok": true}'
+
+        def json(self) -> dict[str, Any]:
+            return {"ok": True}
+
+    monkeypatch.setattr(smtplib, "SMTP", lambda *args, **kwargs: _FakeSmtp())
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **kw: (sheet_calls.append(kw.get("json") or {}), _FakeSheetResp())[1],
+    )
+
+    client = make_client(
+        tmp_path,
+        whatsapp_number="917420953494",
+        smtp_configured=True,
+        google_sheets_webhook_url="https://script.google.com/macros/s/test/exec",
+    )
+
+    res = client.post(
+        "/api/chat",
+        json={
+            "message": "My name is Kiran, call me on 9876543210 for a coaching class portal",
+            "history": [],
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["lead_captured"] is True
+    assert body["lead_reference_id"].startswith("CHAT-")
+    assert "Kiran" in body["reply"]
+    assert body["suggested_solution"] == "Coaching Class Management Portal"
+
+    # Verify owner email + Google Sheet sync with Source="AI Chat"
+    assert len(sent_emails) == 1
+    assert "Send WhatsApp Greeting" in sent_emails[0].as_string()
+    assert len(sheet_calls) == 1
+    assert sheet_calls[0]["source"] == "AI Chat"
+    assert sheet_calls[0]["name"] == "Kiran"
+    assert sheet_calls[0]["mobile"] == "+91 98765 43210"
+    assert sheet_calls[0]["whatsapp_reply_url"].startswith("https://wa.me/919876543210?text=")

@@ -95,7 +95,11 @@ class Settings:
         default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip()
     )
     gemini_model: str = field(
-        default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        default_factory=lambda: (
+            os.getenv("GEMINI_MODEL")
+            or os.getenv("GEMINI_CHAT_MODEL")
+            or "gemini-2.5-flash"
+        ).strip()
     )
     chat_rate_limit_per_min: int = field(
         default_factory=lambda: int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", "20"))

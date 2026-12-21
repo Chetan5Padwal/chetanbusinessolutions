@@ -1,7 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, RotateCcw, Send, Sparkles, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  MessageCircle,
+  RotateCcw,
+  Send,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
-import { sendChatMessage } from '../services/contactService';
+import {
+  notifyWhatsAppEnquiryStarted,
+  selectSolutionForEnquiry,
+  sendChatMessage,
+} from '../services/contactService';
+
+/**
+ * Safely renders lightweight inline markdown (**bold** and `code`) without raw HTML.
+ */
+function renderFormattedText(text) {
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code key={index} className="chat-inline-code">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
 
 export default function ChatAssistant() {
   const { chatbot, contact } = siteConfig;
@@ -10,6 +43,11 @@ export default function ChatAssistant() {
     id: 'welcome',
     role: 'assistant',
     content: chatbot.greeting,
+    suggestions: chatbot.quickPrompts || [],
+    suggestedSolution: null,
+    whatsappUrl: null,
+    leadCaptured: false,
+    leadReferenceId: null,
   });
 
   const [isOpen, setIsOpen] = useState(false);
@@ -75,6 +113,11 @@ export default function ChatAssistant() {
           id: `a-${Date.now()}`,
           role: 'assistant',
           content: result.reply,
+          suggestions: result.suggestions || [],
+          suggestedSolution: result.suggestedSolution || null,
+          whatsappUrl: result.whatsappUrl || null,
+          leadCaptured: Boolean(result.leadCaptured),
+          leadReferenceId: result.leadReferenceId || null,
         },
       ]);
     } catch (error) {
@@ -86,6 +129,7 @@ export default function ChatAssistant() {
           content:
             error?.message ||
             'Unable to reach the assistant right now. Please use the Contact form or WhatsApp button.',
+          suggestions: chatbot.quickPrompts || [],
         },
       ]);
     } finally {
@@ -98,6 +142,13 @@ export default function ChatAssistant() {
     handleSend(input);
   };
 
+  const handleEnquireSolution = (solutionName) => {
+    selectSolutionForEnquiry(solutionName);
+    setIsOpen(false);
+    const contactEl = document.getElementById('contact');
+    contactEl?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   const hasConversation = messages.length > 1;
 
   const handleClearChat = () => {
@@ -106,6 +157,15 @@ export default function ChatAssistant() {
     setInput('');
     inputRef.current?.focus();
   };
+
+  // Show the latest assistant message's dynamic follow-up suggestions
+  const lastAssistantMsg = [...messages]
+    .reverse()
+    .find((item) => item.role === 'assistant');
+  const activeSuggestions =
+    lastAssistantMsg?.suggestions?.length > 0
+      ? lastAssistantMsg.suggestions
+      : chatbot.quickPrompts || [];
 
   return (
     <>
@@ -125,7 +185,7 @@ export default function ChatAssistant() {
                 <h3 className="chat-panel__title">{chatbot.title}</h3>
                 <p className="chat-panel__subtitle">
                   {assistantMode === 'gemini'
-                    ? 'Powered by Gemini AI'
+                    ? 'Powered by Gemini RAG AI'
                     : chatbot.subtitle}
                 </p>
               </div>
@@ -165,7 +225,49 @@ export default function ChatAssistant() {
                   msg.role === 'user' ? 'chat-bubble--user' : 'chat-bubble--assistant'
                 }`}
               >
-                {msg.content}
+                <div>
+                  {msg.role === 'assistant'
+                    ? renderFormattedText(msg.content)
+                    : msg.content}
+                </div>
+
+                {msg.role === 'assistant' && msg.leadCaptured && (
+                  <div className="chat-lead-badge">
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    <span>
+                      Enquiry Saved
+                      {msg.leadReferenceId ? ` • ${msg.leadReferenceId}` : ''}
+                    </span>
+                  </div>
+                )}
+
+                {msg.role === 'assistant' &&
+                  (msg.suggestedSolution || msg.whatsappUrl) && (
+                    <div className="chat-bubble__actions">
+                      {msg.suggestedSolution && (
+                        <button
+                          type="button"
+                          className="chat-action-btn chat-action-btn--primary"
+                          onClick={() => handleEnquireSolution(msg.suggestedSolution)}
+                        >
+                          <span>Enquire Now</span>
+                          <ArrowRight size={13} aria-hidden="true" />
+                        </button>
+                      )}
+                      {msg.whatsappUrl && (
+                        <a
+                          href={msg.whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="chat-action-btn chat-action-btn--whatsapp"
+                          onClick={notifyWhatsAppEnquiryStarted}
+                        >
+                          <MessageCircle size={13} aria-hidden="true" />
+                          <span>WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
               </div>
             ))}
 
@@ -178,9 +280,9 @@ export default function ChatAssistant() {
             <div ref={listEndRef} />
           </div>
 
-          {messages.length <= 2 && chatbot.quickPrompts?.length > 0 && (
-            <div className="chat-chips" aria-label="Suggested questions">
-              {chatbot.quickPrompts.map((prompt) => (
+          {activeSuggestions.length > 0 && (
+            <div className="chat-chips" aria-label="Suggested follow-up questions">
+              {activeSuggestions.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
@@ -203,7 +305,7 @@ export default function ChatAssistant() {
               id="chat-assistant-input"
               type="text"
               className="chat-input-bar__input"
-              placeholder="Ask about solutions, payments..."
+              placeholder="Ask about solutions, pricing, or share mobile..."
               maxLength={600}
               value={input}
               onChange={(event) => setInput(event.target.value)}
@@ -225,7 +327,7 @@ export default function ChatAssistant() {
         type="button"
         className="floating-chat"
         aria-expanded={isOpen}
-        aria-label={isOpen ? 'Close AI FAQ assistant' : 'Open AI FAQ assistant'}
+        aria-label={isOpen ? 'Close AI assistant' : 'Open AI assistant'}
         onClick={() => setIsOpen((prev) => !prev)}
       >
         {isOpen ? (

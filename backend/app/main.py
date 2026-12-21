@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
 from .config import Settings, get_settings
+from .knowledge import extract_lead_from_message
 from .email_service import (
     build_customer_enquiry_ack_email,
     build_enquiry_email,
@@ -449,16 +450,156 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             )
 
         history_dicts = [turn.model_dump() for turn in payload.history]
-        reply, mode, model_name = await generate_chat_reply(
+        reply, mode, model_name, intel = await generate_chat_reply(
             settings,
             message=payload.message,
             history=history_dicts,
         )
 
+        # Automatic smart lead capture whenever a visitor shares a mobile number or email in chat
+        lead_captured = False
+        lead_reference_id: str | None = None
+        extracted = extract_lead_from_message(payload.message)
+        if extracted.has_contact:
+            lead_reference_id = generate_reference("CHAT")
+            received_at = utc_now_iso()
+            visitor_name = extracted.name or "Website Chat Visitor"
+
+            recent_user_context = [
+                turn.content for turn in payload.history[-4:] if turn.role == "user"
+            ]
+            context_parts = [*recent_user_context, payload.message]
+            combined_requirement = " | ".join(part.strip() for part in context_parts if part.strip())[:1800]
+            if intel.suggested_solution and intel.suggested_solution.lower() not in combined_requirement.lower():
+                combined_requirement = f"[{intel.suggested_solution}] {combined_requirement}"
+
+            customer_whatsapp_url = (
+                build_customer_whatsapp_greeting_url(
+                    extracted.mobile,
+                    customer_name=visitor_name,
+                    reference_id=lead_reference_id,
+                    company_name=settings.smtp_from_name or "Chetan Business Solutions",
+                )
+                if extracted.mobile
+                else None
+            )
+            wa_greeting_status = "Pending (1-Click)" if extracted.mobile else "Not Applicable"
+
+            append_jsonl_record(
+                settings.data_dir,
+                "enquiries.jsonl",
+                {
+                    "reference_id": lead_reference_id,
+                    "received_at": received_at,
+                    "source": "AI Chat",
+                    "name": visitor_name,
+                    "business_name": intel.suggested_solution or "AI Chat Enquiry",
+                    "mobile": extracted.mobile,
+                    "email": extracted.email,
+                    "contact": " / ".join(p for p in (extracted.mobile, extracted.email) if p),
+                    "message": combined_requirement,
+                },
+            )
+
+            email_status = "not_configured"
+            if settings.smtp_configured:
+                subject, text_body, html_body, reply_to = build_enquiry_email(
+                    reference_id=lead_reference_id,
+                    received_at=received_at,
+                    name=visitor_name,
+                    business_name=intel.suggested_solution or "AI Chat Enquiry",
+                    mobile=extracted.mobile,
+                    email=extracted.email,
+                    contact=" / ".join(p for p in (extracted.mobile, extracted.email) if p),
+                    message=combined_requirement,
+                    customer_whatsapp_url=customer_whatsapp_url,
+                    whatsapp_greeting_status=wa_greeting_status,
+                )
+                delivery = send_smtp_email(
+                    settings,
+                    subject=subject,
+                    text_body=text_body,
+                    html_body=html_body,
+                    reply_to=reply_to,
+                )
+                email_status = delivery.status
+
+                if extracted.email and settings.send_customer_email_ack:
+                    support_phone = (
+                        f"+{settings.whatsapp_number[:2]} {settings.whatsapp_number[2:7]} {settings.whatsapp_number[7:]}"
+                        if len(settings.whatsapp_number) == 12
+                        else "+91 74209 53494"
+                    )
+                    ack_subject, ack_text, ack_html = build_customer_enquiry_ack_email(
+                        reference_id=lead_reference_id,
+                        name=visitor_name,
+                        business_name=intel.suggested_solution or "",
+                        message=combined_requirement,
+                        company_name=settings.smtp_from_name or "Chetan Business Solutions",
+                        support_phone=support_phone,
+                        support_email=settings.notify_email or "chetanpadwal9725@gmail.com",
+                    )
+                    send_smtp_email(
+                        settings,
+                        subject=ack_subject,
+                        text_body=ack_text,
+                        html_body=ack_html,
+                        reply_to=settings.notify_email,
+                        to_email=extracted.email,
+                    )
+
+            append_enquiry_to_google_sheet(
+                settings,
+                reference_id=lead_reference_id,
+                received_at=received_at,
+                source="AI Chat",
+                name=visitor_name,
+                business_name=intel.suggested_solution or "-",
+                mobile=extracted.mobile,
+                email=extracted.email,
+                contact=" / ".join(p for p in (extracted.mobile, extracted.email) if p),
+                message=combined_requirement,
+                email_status=email_status,
+                whatsapp_greeting=wa_greeting_status,
+                whatsapp_reply_url=customer_whatsapp_url or "",
+                notes="Captured automatically via AI Chat Assistant",
+            )
+
+            contact_display = " / ".join(p for p in (extracted.mobile, extracted.email) if p)
+            topic_note = f" regarding **{intel.suggested_solution}**" if intel.suggested_solution else ""
+            lead_ack = (
+                f"Thank you{f', {extracted.name}' if extracted.name else ''}! "
+                f"I have shared your contact details (**{contact_display}**){topic_note} with our team at "
+                f"**Chetan Business Solutions** (Ref: `{lead_reference_id}`). We will get back to you shortly!"
+            )
+            # If the user ALSO asked a specific product/pricing question in the same message, keep that answer too
+            if intel.intent not in {"contact", "fallback", "contextual_fallback", "greeting", "thanks"}:
+                reply = f"{lead_ack}\n\n{reply}"
+            else:
+                reply = lead_ack
+            lead_captured = True
+
+        # Build contextual WhatsApp CTA URL when relevant
+        whatsapp_url: str | None = None
+        if (intel.show_whatsapp or lead_captured) and is_whatsapp_configured(settings.whatsapp_number):
+            wa_prompt = (
+                f"Hello! I was chatting with your website assistant about {intel.suggested_solution} and would like to know more."
+                if intel.suggested_solution
+                else "Hello! I was chatting with your website assistant on chetanbusinessolutions.in and would like to discuss a project."
+            )
+            if lead_reference_id:
+                wa_prompt = f"{wa_prompt} (Ref: {lead_reference_id})"
+            whatsapp_url = build_whatsapp_url(settings.whatsapp_number, wa_prompt)
+
         return ChatResponse(
             reply=reply,
             mode=mode,
             model=model_name,
+            suggestions=intel.suggestions,
+            suggested_solution=intel.suggested_solution,
+            whatsapp_url=whatsapp_url,
+            lead_captured=lead_captured,
+            lead_reference_id=lead_reference_id,
         )
 
     return app

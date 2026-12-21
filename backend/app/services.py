@@ -17,7 +17,11 @@ from urllib.parse import quote
 import httpx
 
 from .config import Settings
-from .knowledge import answer_from_faq_fallback, build_system_instruction
+from .knowledge import (
+    ChatIntelligenceResult,
+    analyze_and_answer_locally,
+    build_system_instruction,
+)
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
@@ -133,14 +137,16 @@ async def generate_chat_reply(
     *,
     message: str,
     history: list[dict[str, str]],
-) -> tuple[str, str, str | None]:
-    """Generates a grounded FAQ assistant reply using Gemini API when configured,
-    or falls back gracefully to the built-in grounded FAQ matcher.
+) -> tuple[str, str, str | None, ChatIntelligenceResult]:
+    """Generates an intelligent, RAG-grounded assistant reply using Gemini API when
+    configured, or falls back to the built-in context-aware RAG knowledge engine.
 
-    Returns `(reply_text, mode, model_name)`.
+    Returns `(reply_text, mode, model_name, intelligence_metadata)`.
     """
-    if not settings.gemini_configured:
-        return answer_from_faq_fallback(message), "faq_fallback", None
+    local_result = analyze_and_answer_locally(message, history)
+
+    if not settings.gemini_configured or local_result.intent == "safety_warning":
+        return local_result.reply, "faq_fallback", None, local_result
 
     contents: list[dict[str, Any]] = []
     for turn in history[-6:]:
@@ -153,12 +159,17 @@ async def generate_chat_reply(
         )
     contents.append({"role": "user", "parts": [{"text": message}]})
 
+    system_prompt = build_system_instruction(
+        retrieved_chunks=local_result.matched_chunks,
+        active_solution=local_result.suggested_solution,
+    )
+
     payload = {
-        "systemInstruction": {"parts": [{"text": build_system_instruction()}]},
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
         "generationConfig": {
             "temperature": 0.3,
-            "maxOutputTokens": 320,
+            "maxOutputTokens": 380,
         },
     }
 
@@ -178,8 +189,8 @@ async def generate_chat_reply(
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
         text = "".join(part.get("text", "") for part in parts).strip()
         if text:
-            return text, "gemini", settings.gemini_model
+            return text, "gemini", settings.gemini_model, local_result
     except Exception:
         pass
 
-    return answer_from_faq_fallback(message), "faq_fallback", None
+    return local_result.reply, "faq_fallback", None, local_result

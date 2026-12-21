@@ -1,19 +1,31 @@
-"""Grounded business FAQ knowledge base and fallback responder.
+"""Intelligent grounded RAG knowledge base, context-aware matcher, and chat lead extractor.
 
-Edit these facts whenever your business details change. Both the Gemini system
-prompt and the instant FAQ fallback use this single source of truth so the
-assistant never invents pricing, timelines, or unverified claims.
+Powers both:
+1. Instant zero-cost intelligent assistant (`faq_fallback` mode) with typo tolerance,
+   Hinglish/Marathi-English understanding, multi-turn conversation memory, multi-intent
+   answers, and dynamic contextual follow-up chips.
+2. True RAG context retrieval injected into Google Gemini when `GEMINI_API_KEY` is set.
+
+Edit `BUSINESS_FACTS` and `KNOWLEDGE_CHUNKS` whenever business details change so the
+assistant stays 100% grounded and never invents unverified claims.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from typing import Any
 
-BUSINESS_FACTS = {
+BUSINESS_FACTS: dict[str, Any] = {
+    "company_name": "Chetan Business Solutions",
+    "short_mark": "CBS",
     "domain": "chetanbusinessolutions.in",
+    "location": "Talegaon Dabhade, Maharashtra (serving Pune, PCMC, Mumbai & across India)",
     "email": "chetanpadwal9725@gmail.com",
     "phone_display": "+91 74209 53494",
     "whatsapp_display": "+91 74209 53494",
+    "whatsapp_digits": "917420953494",
     "upi_id": "paytm.s4miozz@pty",
     "upi_payee": "Chetan Sahadev Padwal",
     "solutions": [
@@ -30,91 +42,848 @@ BUSINESS_FACTS = {
     ],
 }
 
+# Patterns for automatic lead extraction and sensitive-data safety guardrails
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
+_INDIAN_MOBILE_RE = re.compile(r"(?:\+?91[\s\-]?)?([6-9]\d{4}[\s\-]?\d{5})\b")
+_SENSITIVE_RE = re.compile(
+    r"\b(?:upi\s*pin|atm\s*pin|cvv|cvc|otp|card\s*number|password|mpin)\b",
+    re.IGNORECASE,
+)
+_WORD_RE = re.compile(r"[a-z0-9]+")
 
-def build_system_instruction() -> str:
-    solutions_bullet_list = "\n".join(f"- {item}" for item in BUSINESS_FACTS["solutions"])
-    return (
-        "You are the helpful, concise website assistant for the digital solutions company at "
-        f"{BUSINESS_FACTS['domain']}.\n\n"
-        "Strict rules:\n"
-        "1. Answer ONLY using the verified facts below. Never invent pricing, delivery timelines, "
-        "past client names, certifications, or business history.\n"
-        "2. Keep answers brief (2-5 sentences or a short bullet list), clear, and professional.\n"
-        "3. If a visitor asks for a quote, custom project timeline, or demo, invite them to submit "
-        "the Contact / Enquiry form on the website or message on WhatsApp.\n"
-        "4. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n\n"
-        "Verified facts:\n"
-        "- What we build: Modern websites for local shops and domain-specific businesses, business "
-        "software, digital solutions, and workflow automation for small and medium-sized businesses.\n"
-        f"- Solutions offered:\n{solutions_bullet_list}\n"
-        f"- Payments: Existing clients can pay via UPI ({BUSINESS_FACTS['upi_id']}, Payee: "
-        f"{BUSINESS_FACTS['upi_payee']}) or the QR code in the Payments section, and share their "
-        "UTR / transaction reference via the Share UTR on WhatsApp form for manual verification.\n"
-        f"- Contact: Phone / WhatsApp {BUSINESS_FACTS['whatsapp_display']}, Email "
-        f"{BUSINESS_FACTS['email']}, or the Enquiry form on {BUSINESS_FACTS['domain']}."
-    )
-
-
-@dataclass(frozen=True)
-class FaqRule:
-    keywords: tuple[str, ...]
-    reply: str
-
-
-FAQ_RULES: tuple[FaqRule, ...] = (
-    FaqRule(
-        keywords=("solution", "service", "offer", "build", "website", "shop", "crm", "portal", "restaurant", "medical", "hotel", "coaching", "chatbot"),
-        reply=(
-            "We develop custom websites for local shops and businesses, along with these 10 digital solutions:\n"
-            + "\n".join(f"• {name}" for name in BUSINESS_FACTS["solutions"])
-            + "\n\nUse the Enquiry form or WhatsApp button to discuss what fits your business."
-        ),
-    ),
-    FaqRule(
-        keywords=("pay", "payment", "upi", "qr", "utr", "paytm", "bank", "transfer", "receipt"),
-        reply=(
-            f"Existing clients can pay using UPI ID {BUSINESS_FACTS['upi_id']} "
-            f"(Payee: {BUSINESS_FACTS['upi_payee']}) or scan the Paytm QR code in the Payments section. "
-            "After paying, fill in the 'Share Payment Details (UTR)' form to send your UTR directly on "
-            "WhatsApp for manual verification. (Please never share UPI PINs or card details.)"
-        ),
-    ),
-    FaqRule(
-        keywords=("price", "pricing", "cost", "charge", "quote", "budget", "fee", "rate", "timeline", "how long"),
-        reply=(
-            "Pricing and timelines depend on your specific shop or business requirements. "
-            f"Please share your requirement via the Enquiry form on {BUSINESS_FACTS['domain']} or "
-            f"message us on WhatsApp at {BUSINESS_FACTS['whatsapp_display']} for a tailored quote."
-        ),
-    ),
-    FaqRule(
-        keywords=("contact", "phone", "call", "whatsapp", "email", "mail", "reach", "enquiry", "enquire", "demo"),
-        reply=(
-            f"You can reach us directly via:\n"
-            f"• Phone / WhatsApp: {BUSINESS_FACTS['whatsapp_display']}\n"
-            f"• Email: {BUSINESS_FACTS['email']}\n"
-            f"• Enquiry Form: scroll to the Contact section on {BUSINESS_FACTS['domain']}."
-        ),
-    ),
-    FaqRule(
-        keywords=("hello", "hi", "hey", "namaste", "good morning", "good evening"),
-        reply=(
-            "Hello! I can help you with our website development & digital solutions, payment/UTR "
-            "confirmation steps, or how to start an enquiry. What would you like to know?"
-        ),
-    ),
+_STOPWORDS = frozenset(
+    {
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "to", "of", "in",
+        "on", "for", "with", "at", "by", "from", "and", "or", "it", "this", "that",
+        "i", "me", "my", "we", "our", "you", "your", "do", "does", "did", "can",
+        "could", "would", "should", "will", "what", "which", "who", "how", "when",
+        "where", "why", "please", "pls", "tell", "about", "need", "want", "looking",
+        "have", "has", "get", "make", "give", "some", "more", "info", "details",
+        "hai", "he", "ka", "ki", "ke", "ko", "mein", "me", "se", "aur", "kya", "ahe",
+    }
 )
 
 
-def answer_from_faq_fallback(user_message: str) -> str:
-    lowered = user_message.lower()
-    for rule in FAQ_RULES:
-        if any(keyword in lowered for keyword in rule.keywords):
-            return rule.reply
+@dataclass(frozen=True)
+class KnowledgeChunk:
+    id: str
+    title: str
+    category: str
+    keywords: tuple[str, ...]
+    phrases: tuple[str, ...] = ()
+    reply: str = ""
+    rag_summary: str = ""
+    solution_name: str | None = None
+    suggestions: tuple[str, ...] = ()
+    show_whatsapp: bool = False
+
+
+@dataclass(frozen=True)
+class ExtractedLead:
+    mobile: str = ""
+    email: str = ""
+    name: str = ""
+
+    @property
+    def has_contact(self) -> bool:
+        return bool(self.mobile or self.email)
+
+
+@dataclass(frozen=True)
+class ChatIntelligenceResult:
+    reply: str
+    suggestions: list[str] = field(default_factory=list)
+    suggested_solution: str | None = None
+    show_whatsapp: bool = False
+    matched_chunks: list[KnowledgeChunk] = field(default_factory=list)
+    intent: str = "general"
+
+
+KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
+    # --- Greeting & Introduction ---
+    KnowledgeChunk(
+        id="greeting",
+        title="Welcome & Greeting",
+        category="greeting",
+        keywords=("hello", "hi", "hey", "namaste", "namaskar", "hii", "hiii", "morning", "afternoon", "evening"),
+        phrases=("good morning", "good afternoon", "good evening", "how are you"),
+        reply=(
+            "Hello! Welcome to **Chetan Business Solutions** (Talegaon Dabhade, Pune). "
+            "I can help you explore our websites, digital ordering portals, Google Sheets CRM automation, "
+            "AI assistants, indicative pricing, or book a quick demo.\n\n"
+            "What type of business are you looking to build for?"
+        ),
+        rag_summary="Chetan Business Solutions (CBS) is based in Talegaon Dabhade, Maharashtra, building websites, custom portals, workflow automation, and AI assistants for shops and SMEs.",
+        suggestions=(
+            "What solutions do you offer?",
+            "Medical / Shop website?",
+            "Pricing & timeline?",
+            "AI Chatbot for my site?",
+        ),
+    ),
+    # --- Company & Location ---
+    KnowledgeChunk(
+        id="about_company",
+        title="About Chetan Business Solutions & Location",
+        category="company",
+        keywords=("company", "about", "chetan", "cbs", "location", "address", "where", "talegaon", "pune", "pcmc", "mumbai", "maharashtra", "city", "office", "based"),
+        phrases=("who are you", "where are you located", "which city", "about your company", "about you"),
+        reply=(
+            "**Chetan Business Solutions (CBS)** is based in **Talegaon Dabhade, Maharashtra**, "
+            "serving local shops and growing SMEs across **Talegaon, PCMC, Pune, Mumbai, and pan-India**.\n\n"
+            "We specialize in fast, mobile-friendly business websites, domain-specific ordering portals, "
+            "auto-updating Google Sheets + WhatsApp lead workflows, and AI website assistants."
+        ),
+        rag_summary="Company: Chetan Business Solutions (CBS), located in Talegaon Dabhade, Maharashtra; serves Talegaon, PCMC, Pune, Mumbai, and across India.",
+        suggestions=(
+            "What solutions do you offer?",
+            "How does the process work?",
+            "How can I contact you?",
+        ),
+    ),
+    # --- All Solutions Overview ---
+    KnowledgeChunk(
+        id="solutions_overview",
+        title="All 10 Digital Solutions",
+        category="solutions",
+        keywords=("solution", "solutions", "service", "services", "offer", "offerings", "catalog", "list", "all", "products", "software", "digital"),
+        phrases=("what do you do", "what do you build", "what solutions", "what services", "list of services"),
+        reply=(
+            "At **Chetan Business Solutions**, we build custom business websites and these **10 tailored digital solutions**:\n"
+            + "\n".join(f"• {name}" for name in BUSINESS_FACTS["solutions"])
+            + "\n\nTell me your business type (e.g., medical store, tuition class, mobile shop, restaurant) "
+            "and I'll share the exact features & timeline!"
+        ),
+        rag_summary="Solutions offered: " + ", ".join(BUSINESS_FACTS["solutions"]) + ".",
+        suggestions=(
+            "Medical store website",
+            "Coaching / Tuition portal",
+            "Pricing & timeline?",
+            "AI Chatbot with RAG",
+        ),
+    ),
+    # --- 1. Medical Store ---
+    KnowledgeChunk(
+        id="solution_medical",
+        title="Medical Store Digital Ordering Website",
+        category="solution_detail",
+        keywords=("medical", "pharmacy", "chemist", "medicine", "medicines", "pharma", "prescription", "drugstore", "dukan", "dawai"),
+        phrases=("medical store", "medical shop", "pharmacy website", "prescription upload", "medicine ordering"),
+        solution_name="Medical Store Digital Ordering Website",
+        reply=(
+            "Our **Medical Store Digital Ordering Website** helps local pharmacies accept online orders smoothly:\n"
+            "• Searchable medicine & healthcare product catalog\n"
+            "• Easy customer prescription photo upload\n"
+            "• Instant WhatsApp & email order alerts to your store\n"
+            "• Simple admin panel to manage products, stock & order status\n"
+            "• Custom domain with HTTPS & mobile-first design\n\n"
+            "Would you like a live demo or quote? Share your mobile number right here or click **Enquire for This Solution** below!"
+        ),
+        rag_summary="Medical Store Digital Ordering Website includes medicine catalog, prescription upload, WhatsApp/email order alerts, admin dashboard, and mobile-first HTTPS deployment.",
+        suggestions=(
+            "How much does a medical site cost?",
+            "How many days to launch?",
+            "Can I see a demo?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 2. Coaching / Tuition Class ---
+    KnowledgeChunk(
+        id="solution_coaching",
+        title="Coaching Class Management Portal",
+        category="solution_detail",
+        keywords=("coaching", "tuition", "tution", "classes", "academy", "institute", "school", "college", "student", "students", "batch", "batches", "teacher", "courses", "syllabus"),
+        phrases=("coaching class", "tuition class", "coaching portal", "student portal", "demo class"),
+        solution_name="Coaching Class Management Portal",
+        reply=(
+            "Our **Coaching Class Management Portal** is built for tuition classes, JEE/NEET/CET academies, and training institutes:\n"
+            "• Course & batch schedule showcase with faculty & topper highlights\n"
+            "• Student/parent admission & free demo-class booking form\n"
+            "• Auto-updating Google Sheet CRM + instant WhatsApp follow-up link for every enquiry\n"
+            "• Downloadable brochures, syllabus PDFs & fee structure notices\n\n"
+            "Share your institute name or mobile number and we'll send tailored ideas & pricing!"
+        ),
+        rag_summary="Coaching Class Management Portal includes batch schedules, topper showcase, demo booking, brochure/syllabus downloads, and Google Sheet + WhatsApp enquiry tracking.",
+        suggestions=(
+            "Coaching portal pricing?",
+            "How many days to launch?",
+            "Can we add an AI enquiry bot?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 3. Restaurant QR Menu ---
+    KnowledgeChunk(
+        id="solution_restaurant",
+        title="Restaurant QR Menu and Ordering System",
+        category="solution_detail",
+        keywords=("restaurant", "cafe", "food", "menu", "qr", "dining", "table", "kitchen", "bakery", "catering", "dhaba", "tiffin"),
+        phrases=("qr menu", "restaurant website", "food ordering", "digital menu"),
+        solution_name="Restaurant QR Menu and Ordering System",
+        reply=(
+            "Our **Restaurant QR Menu and Ordering System** modernizes dine-in and takeaway orders:\n"
+            "• Scan-to-view mobile digital menu (update prices/items anytime — no reprinting!)\n"
+            "• Veg/Non-Veg filters, combos & chef specials\n"
+            "• Direct table or takeaway ordering via website or WhatsApp\n"
+            "• Zero third-party aggregator commission on direct orders\n\n"
+            "Want to try a sample layout? Drop your mobile number or tap WhatsApp below!"
+        ),
+        rag_summary="Restaurant QR Menu and Ordering System offers scannable mobile digital menus, instant price updates, and direct zero-commission WhatsApp/web orders.",
+        suggestions=(
+            "Restaurant QR menu cost?",
+            "How many days to launch?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 4. Small Business CRM / Google Sheets Automation ---
+    KnowledgeChunk(
+        id="solution_crm_sheets",
+        title="Small Business CRM & Google Sheets Automation",
+        category="solution_detail",
+        keywords=("crm", "lead", "leads", "sheet", "sheets", "spreadsheet", "excel", "gform", "gforms", "automation", "workflow", "followup", "tracker", "dashboard", "pipeline"),
+        phrases=("google sheet", "google sheets", "google form", "lead management", "small business crm", "auto update"),
+        solution_name="Small Business CRM and Lead Management",
+        reply=(
+            "Our **Small Business CRM & Google Sheets Automation** captures and organizes every customer enquiry automatically:\n"
+            "• Website enquiries instantly log into your live Google Sheet with IST timestamps\n"
+            "• Built-in **Summary KPI dashboard** & color-coded Lead Status dropdowns\n"
+            "• Instant owner Gmail alerts + 1-click **Send WhatsApp Greeting** button\n"
+            "• Optional customer confirmation emails & follow-up reminders\n\n"
+            "This works great both standalone or bundled with your business website!"
+        ),
+        rag_summary="Small Business CRM and Lead Management automates website lead capture into Google Sheets with KPI dashboards, Gmail alerts, and 1-click WhatsApp follow-ups.",
+        suggestions=(
+            "CRM & Sheets pricing?",
+            "Does WhatsApp auto-reply work?",
+            "How does the process work?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 5. Real Estate CRM ---
+    KnowledgeChunk(
+        id="solution_real_estate",
+        title="Real Estate Enquiry and Site-Visit CRM",
+        category="solution_detail",
+        keywords=("real", "estate", "property", "properties", "builder", "flat", "flats", "plot", "plots", "broker", "site", "visit", "bhk", "construction"),
+        phrases=("real estate", "site visit", "property website", "builder website"),
+        solution_name="Real Estate Enquiry and Site-Visit CRM",
+        reply=(
+            "Our **Real Estate Enquiry & Site-Visit CRM** is designed for builders, developers, and property consultants:\n"
+            "• Project & 1/2/3 BHK / plot showcase with floor plans & brochure downloads\n"
+            "• Instant site-visit scheduling with customer mobile capture\n"
+            "• Automated lead sheet + instant WhatsApp & email alerts to your sales team\n\n"
+            "Share your project details or phone number for a quick demo!"
+        ),
+        rag_summary="Real Estate Enquiry and Site-Visit CRM showcases properties/brochures, captures site-visit bookings, and logs leads to Google Sheets + WhatsApp.",
+        suggestions=(
+            "Pricing & timeline?",
+            "Can we add an AI enquiry bot?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 6. Hotel & Resort ---
+    KnowledgeChunk(
+        id="solution_hotel",
+        title="Hotel and Resort Booking Enquiry Website",
+        category="solution_detail",
+        keywords=("hotel", "resort", "villa", "homestay", "lodge", "rooms", "room", "stay", "booking", "guest", "lonavala", "farmhouse"),
+        phrases=("hotel website", "resort booking", "room booking", "villa booking"),
+        solution_name="Hotel and Resort Booking Enquiry Website",
+        reply=(
+            "Our **Hotel & Resort Booking Enquiry Website** drives direct commission-free bookings:\n"
+            "• High-impact room & amenity galleries with tariff highlights\n"
+            "• Check-in/check-out date & guest count enquiry form\n"
+            "• Instant WhatsApp booking confirmation workflow & Google Sheet register\n\n"
+            "Let us know your property name or phone number to see how it fits!"
+        ),
+        rag_summary="Hotel and Resort Booking Enquiry Website showcases rooms/amenities and captures direct booking enquiries via web form and WhatsApp without OTA commissions.",
+        suggestions=(
+            "Pricing & timeline?",
+            "How does the process work?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 7. Distributor / B2B / Mobile / Stationery / E-Commerce ---
+    KnowledgeChunk(
+        id="solution_distributor_ecom",
+        title="E-Commerce, Shop & Distributor Ordering Portals",
+        category="solution_detail",
+        keywords=("ecommerce", "ecom", "catalog", "catalogue", "cart", "ordering", "distributor", "retailer", "wholesale", "b2b", "mobile", "electronics", "stationery", "grocery", "kirana", "hardware", "garment", "clothing"),
+        phrases=("online store", "ecommerce website", "mobile shop", "stationery shop", "distributor portal", "b2b portal", "retailer ordering", "shopping website", "local shop", "shop website", "store website"),
+        solution_name="Distributor and Retailer Ordering Portal",
+        reply=(
+            "We build **custom Shop E-Commerce & Distributor–Retailer Ordering Portals** (ideal for medical stores, mobile shops, stationers, wholesalers & local brands):\n"
+            "• Clean product catalog with categories, search & price management\n"
+            "• Customer/retailer cart checkout + WhatsApp & email order alerts\n"
+            "• Dedicated Admin Dashboard to add/edit products & track orders\n"
+            "• Isolated cloud database, custom domain & automatic HTTPS\n\n"
+            "Tell me what products you sell and whether you need B2C or B2B wholesale ordering!"
+        ),
+        rag_summary="Distributor and Retailer Ordering Portal & local E-Commerce websites include searchable catalogs, cart/WhatsApp ordering, admin panel, and isolated cloud databases.",
+        suggestions=(
+            "E-commerce portal pricing?",
+            "How many days to launch?",
+            "Can I see a demo?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 8. Service Appointment & Job Tracking ---
+    KnowledgeChunk(
+        id="solution_service_jobs",
+        title="Service Appointment and Job Tracking System",
+        category="solution_detail",
+        keywords=("appointment", "appointments", "clinic", "doctor", "dentist", "salon", "spa", "garage", "repair", "servicing", "job", "tracking", "slot", "booking", "pathology", "lab"),
+        phrases=("appointment booking", "job tracking", "repair shop", "clinic website", "service center"),
+        solution_name="Service Appointment and Job Tracking System",
+        reply=(
+            "Our **Service Appointment & Job Tracking System** is built for clinics, repair centers, salons, and service providers:\n"
+            "• Online appointment / service request booking with time preferences\n"
+            "• Job card & repair status tracking (Received → In Progress → Ready)\n"
+            "• Automated customer updates via WhatsApp & Email\n\n"
+            "Share your service business type and we'll tailor a clean workflow for you!"
+        ),
+        rag_summary="Service Appointment and Job Tracking System handles appointment slots, job/repair status tracking, and customer WhatsApp/email alerts.",
+        suggestions=(
+            "Pricing & timeline?",
+            "How does the process work?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 9. Customer Document Portal ---
+    KnowledgeChunk(
+        id="solution_documents",
+        title="Customer Document Self-Service Portal",
+        category="solution_detail",
+        keywords=("document", "documents", "selfservice", "invoice", "invoices", "report", "reports", "pdf", "download", "ca", "accountant", "tax", "compliance", "records"),
+        phrases=("document portal", "self service", "download reports", "client portal"),
+        solution_name="Customer Document Self-Service Portal",
+        reply=(
+            "Our **Customer Document Self-Service Portal** lets your clients securely access their files 24/7:\n"
+            "• Private login per client for bills, tax filings, lab reports, or certificates\n"
+            "• Organized document upload & instant PDF download\n"
+            "• Cuts repetitive WhatsApp/phone calls asking for old copies\n\n"
+            "Great for CAs, labs, consultants, and B2B agencies — reach out for a quick walkthrough!"
+        ),
+        rag_summary="Customer Document Self-Service Portal provides secure login-protected access for clients to download invoices, reports, and PDFs 24/7.",
+        suggestions=(
+            "Pricing & timeline?",
+            "How secure is it?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 10. AI Assistant & RAG Chatbot ---
+    KnowledgeChunk(
+        id="solution_ai_chatbot",
+        title="AI FAQ & RAG Knowledge-Base Assistant",
+        category="solution_detail",
+        keywords=("ai", "chatbot", "chat", "bot", "rag", "assistant", "gemini", "gpt", "llm", "knowledge", "brochure", "automated", "intelligent", "faq"),
+        phrases=("ai chatbot", "ai assistant", "with rag", "without rag", "knowledge base", "website chatbot"),
+        solution_name="AI FAQ and Knowledge-Base Assistant",
+        reply=(
+            "We build **AI Website Assistants** in two practical tiers:\n"
+            "• **Smart FAQ / Prompt Assistant (Without RAG):** Instant 24/7 answers on your services, timings & FAQs + automatic visitor mobile/email capture.\n"
+            "• **RAG Knowledge-Base Assistant (With RAG):** Trained strictly on your company PDFs, rules, policies, price lists & brochures so it answers accurately without guessing — and emails/syncs qualified leads automatically!\n\n"
+            "Want an assistant like this one trained on your own business?"
+        ),
+        rag_summary="AI FAQ and Knowledge-Base Assistant is available without RAG (FAQ/prompt bot) or with RAG (trained on company PDFs, policies, brochures) with automated lead extraction.",
+        suggestions=(
+            "AI Chatbot pricing?",
+            "How does RAG work?",
+            "How many days to launch?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- Pricing & Budget (English + Hinglish + Marathi) ---
+    KnowledgeChunk(
+        id="pricing",
+        title="Pricing, Packages & Subscriptions",
+        category="pricing",
+        keywords=("price", "pricing", "cost", "costs", "charge", "charges", "quote", "budget", "fee", "fees", "rate", "rates", "package", "packages", "plan", "plans", "subscription", "amc", "monthly", "yearly", "kitna", "kharcha", "kharch", "kiti", "rupees", "rs", "inr"),
+        phrases=("how much", "kitna kharcha", "kiti kharch", "what is the cost", "starting price", "monthly charges", "price list"),
+        reply=(
+            "Our pricing is transparent and tailored to small & medium businesses (much more affordable than big city agencies):\n"
+            "• **Starter Business Website** (responsive + enquiry form + Google Sheet CRM + Gmail/WhatsApp): starts around **₹10,000 – ₹25,000**\n"
+            "• **Shop Ordering / Medical / Tuition / E-Commerce Portal:** typically **₹18,000 – ₹55,000** depending on features\n"
+            "• **Google Sheets & CRM Automation (Standalone):** **₹4,000 – ₹15,000**\n"
+            "• **AI Website Assistant:** **₹10,000 – ₹25,000** (FAQ) or **₹25,000 – ₹90,000** (Custom RAG)\n"
+            "• **Optional Hosting & Support Plan:** flexible monthly/annual plans\n\n"
+            "Exact quotes depend on your requirements — share your **mobile number** here or message us on WhatsApp for a free custom estimate!"
+        ),
+        rag_summary="Indicative pricing: Starter Business Website ₹10k-₹25k; Ordering/Medical/Tuition/E-Commerce Portal ₹18k-₹55k; Google Sheets CRM ₹4k-₹15k; AI Assistant ₹10k-₹25k (FAQ) or ₹25k-₹90k (RAG); optional monthly/annual hosting & AMC.",
+        suggestions=(
+            "How many days to launch?",
+            "What is included in hosting?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- Timeline & How We Work ---
+    KnowledgeChunk(
+        id="timeline_process",
+        title="Delivery Timeline & How We Work",
+        category="process",
+        keywords=("timeline", "time", "days", "weeks", "long", "fast", "duration", "process", "steps", "launch", "delivery", "kaise", "work", "workflow", "start", "procedure"),
+        phrases=("how long", "how many days", "how does it work", "how to start", "delivery time", "kaise kaam karta", "when can it go live"),
+        reply=(
+            "Here is our simple **3-step launch process**:\n"
+            "1. **Understand & Scope (Day 1):** Quick WhatsApp/call to finalize your pages, features & exact quote.\n"
+            "2. **Design & Build:** Starter business websites usually launch in **4–7 days**; custom ordering portals or RAG AI assistants take **2–4 weeks**.\n"
+            "3. **Live Launch & Handover:** Deployed on your custom domain with HTTPS, mobile optimization, and full walkthrough.\n\n"
+            "Ready to kick off? Share your mobile number right here or submit the Contact form!"
+        ),
+        rag_summary="Process: 1) Requirement & quote, 2) Build & preview (4-7 days for starter websites, 2-4 weeks for custom portals/RAG), 3) Live domain deployment with HTTPS & training.",
+        suggestions=(
+            "Pricing & timeline?",
+            "Do you handle domain & hosting?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- Domain, Hosting, Security & Maintenance ---
+    KnowledgeChunk(
+        id="hosting_security",
+        title="Domain, Cloud Hosting, SSL & Security",
+        category="infrastructure",
+        keywords=("domain", "hosting", "host", "server", "aws", "ec2", "cloud", "ssl", "https", "secure", "security", "cloudflare", "maintenance", "support", "backup", "backups", "mobile", "responsive", "seo"),
+        phrases=("custom domain", "is it secure", "who handles hosting", "domain and hosting", "mobile friendly", "google business"),
+        reply=(
+            "Yes — we handle the complete technical setup end-to-end so you never have to worry about servers:\n"
+            "• **Custom Domain:** `.in` or `.com` domain setup\n"
+            "• **Cloud Hosting:** Fast AWS cloud hosting with isolated containers & regular backups\n"
+            "• **Security & HTTPS:** Valid SSL padlock (HTTPS), security headers, and Cloudflare protection\n"
+            "• **Mobile-First & SEO-Ready:** Fast loading on 4G/5G phones + Google Business Profile guidance\n\n"
+            "Ongoing hosting, updates, and technical support are available on simple monthly or annual plans."
+        ),
+        rag_summary="Full technical setup included: custom .in/.com domain setup, AWS cloud hosting with isolated containers, automatic HTTPS SSL, Cloudflare protection, backups, and mobile-first SEO-ready design.",
+        suggestions=(
+            "Pricing & timeline?",
+            "What solutions do you offer?",
+            "How can I contact you?",
+        ),
+    ),
+    # --- WhatsApp & Email Automation ---
+    KnowledgeChunk(
+        id="whatsapp_automation",
+        title="WhatsApp & Email Enquiry Automation",
+        category="features",
+        keywords=("whatsapp", "watsapp", "wp", "greeting", "autoreply", "notification", "notifications", "alert", "alerts", "gmail", "smtp"),
+        phrases=("whatsapp greeting", "auto reply", "whatsapp integration", "whatsapp ordering", "email alert"),
+        reply=(
+            "We build practical **WhatsApp & Email automations** right into your website:\n"
+            "• Instant **Gmail alerts** when any customer submits an enquiry, with a 1-click green **Send WhatsApp Greeting** button\n"
+            "• Automatic **customer confirmation emails** (₹0 via Gmail SMTP)\n"
+            "• **Google Sheet lead sync** with a clickable `Send Greeting` link per customer\n"
+            "• Optional **Meta WhatsApp Cloud API** integration for 100% hands-free automated WhatsApp replies\n\n"
+            "Want this set up for your business?"
+        ),
+        rag_summary="WhatsApp and Email automation includes instant owner Gmail alerts with 1-click WhatsApp greeting buttons, free customer confirmation emails, Google Sheet sync, and optional Meta WhatsApp Cloud API.",
+        suggestions=(
+            "CRM & Sheets pricing?",
+            "What solutions do you offer?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- Demo Request ---
+    KnowledgeChunk(
+        id="demo_request",
+        title="Request a Live Demo",
+        category="demo",
+        keywords=("demo", "sample", "example", "examples", "portfolio", "preview", "trial", "show", "see"),
+        phrases=("see a demo", "live demo", "show sample", "previous work", "book a demo"),
+        reply=(
+            "We'd love to show you a **live working demo** tailored to your industry!\n"
+            "Simply type your **10-digit mobile number** (or email) right here in the chat along with your business type, "
+            "or tap **Chat on WhatsApp** below — Chetan will share a live demo link and walkthrough with you shortly."
+        ),
+        rag_summary="Live demos are arranged on request — visitors can share their mobile number in chat, submit the Contact form, or message on WhatsApp (+91 74209 53494).",
+        suggestions=(
+            "Medical store website",
+            "Coaching / Tuition portal",
+            "Pricing & timeline?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- Payments & UTR (Kept for existing clients & test compatibility) ---
+    KnowledgeChunk(
+        id="payments_utr",
+        title="Existing Client UPI & UTR Payment Verification",
+        category="payments",
+        keywords=("pay", "payment", "payments", "upi", "qr", "utr", "paytm", "bank", "transfer", "receipt", "gpay", "phonepe"),
+        phrases=("how do i pay", "share utr", "upi id", "payment details", "bank transfer"),
+        reply=(
+            f"Existing clients can pay via UPI ID **{BUSINESS_FACTS['upi_id']}** "
+            f"(Payee: **{BUSINESS_FACTS['upi_payee']}**) or bank transfer, and share the **UTR / transaction reference** "
+            f"on WhatsApp ({BUSINESS_FACTS['whatsapp_display']}) for manual verification and receipt.\n\n"
+            "*(Security reminder: Please never share UPI PINs, OTPs, or card/CVV details.)*"
+        ),
+        rag_summary=(
+            f"Existing clients can pay via UPI ({BUSINESS_FACTS['upi_id']}, Payee: {BUSINESS_FACTS['upi_payee']}) "
+            f"and share their UTR / transaction reference on WhatsApp ({BUSINESS_FACTS['whatsapp_display']}) for manual verification."
+        ),
+        suggestions=(
+            "How can I contact you?",
+            "What solutions do you offer?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- Contact & Reach Out ---
+    KnowledgeChunk(
+        id="contact",
+        title="Contact Details & Enquiry Options",
+        category="contact",
+        keywords=("contact", "phone", "call", "number", "mobile", "email", "mail", "reach", "enquiry", "enquire", "talk", "speak", "connect", "sampark"),
+        phrases=("contact details", "phone number", "call you", "get in touch", "talk to someone", "whatsapp number"),
+        reply=(
+            "You can reach **Chetan Business Solutions** directly:\n"
+            f"• **Phone / WhatsApp:** {BUSINESS_FACTS['whatsapp_display']}\n"
+            f"• **Email:** {BUSINESS_FACTS['email']}\n"
+            f"• **Location:** Talegaon Dabhade, Maharashtra\n"
+            f"• **Quick Option:** Type your **mobile number** right here in this chat and we'll call/WhatsApp you back shortly!"
+        ),
+        rag_summary=(
+            f"Contact Chetan Business Solutions: Phone/WhatsApp {BUSINESS_FACTS['whatsapp_display']}, "
+            f"Email {BUSINESS_FACTS['email']}, Location Talegaon Dabhade, Maharashtra, or Contact form on {BUSINESS_FACTS['domain']}."
+        ),
+        suggestions=(
+            "What solutions do you offer?",
+            "Pricing & timeline?",
+            "Can I see a demo?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- Thanks / Closing ---
+    KnowledgeChunk(
+        id="thanks",
+        title="Thank You / Closing",
+        category="closing",
+        keywords=("thanks", "thank", "thankyou", "thx", "ok", "okay", "great", "awesome", "nice", "bye", "dhanyawad", "shukriya"),
+        phrases=("thank you", "sounds good", "got it", "all good"),
+        reply=(
+            "You're very welcome! Whenever you're ready to discuss your website or digital solution, "
+            f"just drop your mobile number here or message us on WhatsApp at **{BUSINESS_FACTS['whatsapp_display']}**. "
+            "Have a great day!"
+        ),
+        rag_summary="",
+        suggestions=(
+            "What solutions do you offer?",
+            "Can I see a demo?",
+        ),
+        show_whatsapp=True,
+    ),
+)
+
+_CHUNKS_BY_ID: dict[str, KnowledgeChunk] = {chunk.id: chunk for chunk in KNOWLEDGE_CHUNKS}
+
+
+def contains_sensitive_financial_info(text: str) -> bool:
+    return bool(_SENSITIVE_RE.search(text or ""))
+
+
+def extract_lead_from_message(text: str) -> ExtractedLead:
+    """Detects a visitor mobile number or email shared inside a chat message."""
+    raw = (text or "").strip()
+    if not raw or contains_sensitive_financial_info(raw):
+        return ExtractedLead()
+
+    email_match = _EMAIL_RE.search(raw)
+    email = email_match.group(0).strip() if email_match else ""
+    # Ignore if the visitor simply pasted our own business email
+    if email.lower() == BUSINESS_FACTS["email"].lower():
+        email = ""
+
+    mobile = ""
+    mobile_match = _INDIAN_MOBILE_RE.search(raw)
+    if mobile_match:
+        digits = re.sub(r"\D", "", mobile_match.group(1))
+        # Ignore if visitor pasted our own business phone number
+        if len(digits) == 10 and digits != BUSINESS_FACTS["whatsapp_digits"][-10:]:
+            mobile = f"+91 {digits[:5]} {digits[5:]}"
+
+    # Optional light name extraction ("I am Ramesh", "my name is Sneha Patil")
+    name = ""
+    name_match = re.search(
+        r"\b(?:my name is|i am|this is|i'm)\s+([A-Z]?[a-z]{2,20}(?:\s+[A-Z]?[a-z]{2,20})?)",
+        raw,
+        re.IGNORECASE,
+    )
+    if name_match:
+        candidate = name_match.group(1).strip()
+        stop_names = {"looking", "interested", "calling", "messaging", "asking", "from", "here", "ready", "planning"}
+        if candidate.split()[0].lower() not in stop_names:
+            name = candidate.title()
+
+    return ExtractedLead(mobile=mobile, email=email, name=name)
+
+
+def _tokenize(text: str) -> list[str]:
+    return [tok for tok in _WORD_RE.findall((text or "").lower()) if tok not in _STOPWORDS and len(tok) >= 2]
+
+
+def _fuzzy_keyword_match(token: str, keyword: str) -> float:
+    if token == keyword:
+        return 1.0
+    # Prefix match for plurals/stems (e.g. "websites" -> "website", "chatbots" -> "chatbot")
+    if len(token) >= 4 and len(keyword) >= 4:
+        if token.startswith(keyword) or keyword.startswith(token):
+            return 0.85
+        # Fuzzy typo tolerance for words of length >= 5 (e.g. "medcal" -> "medical", "pricng" -> "pricing")
+        if abs(len(token) - len(keyword)) <= 2 and token[0] == keyword[0]:
+            ratio = SequenceMatcher(None, token, keyword).ratio()
+            if ratio >= 0.85:
+                return 0.90
+            if ratio >= 0.80:
+                return 0.75
+    return 0.0
+
+
+def _score_chunk(chunk: KnowledgeChunk, lowered: str, tokens: list[str]) -> float:
+    score = 0.0
+    # Exact phrase bonuses are strongest
+    for phrase in chunk.phrases:
+        if phrase in lowered:
+            score += 4.5
+
+    matched_keywords = 0
+    for kw in chunk.keywords:
+        best = 0.0
+        for tok in tokens:
+            m = _fuzzy_keyword_match(tok, kw)
+            if m > best:
+                best = m
+        if best > 0:
+            # Specific solution chunks deserve slightly higher weight than generic overview
+            weight = 2.6 if chunk.category == "solution_detail" else 2.0
+            score += best * weight
+            matched_keywords += 1
+
+    # Small bonus for multiple distinct keyword hits in the same chunk
+    if matched_keywords >= 2:
+        score += 1.0
+    return score
+
+
+def retrieve_relevant_chunks(
+    user_message: str,
+    history: list[dict[str, str]] | None = None,
+    *,
+    top_k: int = 3,
+) -> list[tuple[KnowledgeChunk, float]]:
+    """Lightweight local RAG retriever with phrase, stem, and typo-tolerant scoring."""
+    lowered = (user_message or "").lower().strip()
+    tokens = _tokenize(lowered)
+
+    scored: list[tuple[KnowledgeChunk, float]] = []
+    for chunk in KNOWLEDGE_CHUNKS:
+        s = _score_chunk(chunk, lowered, tokens)
+        if s > 0:
+            scored.append((chunk, s))
+
+    scored.sort(key=lambda item: item[1], reverse=True)
+    return scored[:top_k]
+
+
+def _detect_prior_solution_from_history(history: list[dict[str, str]] | None) -> KnowledgeChunk | None:
+    """Looks back across recent chat turns to remember which solution the visitor was discussing."""
+    if not history:
+        return None
+    for turn in reversed(history[-6:]):
+        text = (turn.get("content") or "").lower()
+        tokens = _tokenize(text)
+        best_chunk: KnowledgeChunk | None = None
+        best_score = 0.0
+        for chunk in KNOWLEDGE_CHUNKS:
+            if chunk.category != "solution_detail":
+                continue
+            s = _score_chunk(chunk, text, tokens)
+            if s > best_score:
+                best_score = s
+                best_chunk = chunk
+        if best_chunk and best_score >= 2.5:
+            return best_chunk
+    return None
+
+
+def build_system_instruction(
+    *,
+    retrieved_chunks: list[KnowledgeChunk] | None = None,
+    active_solution: str | None = None,
+) -> str:
+    """Builds a grounded RAG system prompt for Google Gemini."""
+    solutions_bullet_list = "\n".join(f"- {item}" for item in BUSINESS_FACTS["solutions"])
+
+    rag_section = ""
+    if retrieved_chunks:
+        snippets = [
+            f"[{c.title}]: {c.rag_summary or c.reply}"
+            for c in retrieved_chunks
+            if (c.rag_summary or c.reply)
+        ]
+        if snippets:
+            rag_section = "\n\nMost relevant retrieved knowledge for this question:\n" + "\n".join(
+                f"- {line}" for line in snippets
+            )
+
+    context_hint = (
+        f"\n- Active solution in conversation: {active_solution}"
+        if active_solution
+        else ""
+    )
 
     return (
-        "Thanks for your question! We build custom websites for shops and small-to-medium businesses "
-        "along with 10 tailored digital solutions (such as ordering websites, CRMs, portals, and AI FAQ assistants). "
-        f"For specific project details or a quote, please submit the Enquiry form or message us on WhatsApp at "
-        f"{BUSINESS_FACTS['whatsapp_display']}."
+        f"You are the intelligent, friendly website assistant for **{BUSINESS_FACTS['company_name']}** "
+        f"({BUSINESS_FACTS['domain']}), located in {BUSINESS_FACTS['location']}.\n\n"
+        "Strict grounding & behavior rules:\n"
+        "1. Answer ONLY using the verified facts and retrieved knowledge below. Never invent past client "
+        "names, fake testimonials, certifications, or unverified promises.\n"
+        "2. Understand English, Hinglish, and Marathi-English naturally; reply in clear, friendly English "
+        "(or light Hinglish if the visitor writes in Hinglish).\n"
+        "3. Keep replies concise, well-structured (short intro + 3–5 bullet points max), and action-oriented.\n"
+        "4. If a visitor asks for a custom quote, demo, or callback, invite them to type their mobile number "
+        "right in the chat, submit the Contact form, or tap WhatsApp.\n"
+        "5. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n\n"
+        "Verified company facts:\n"
+        f"- Company: {BUSINESS_FACTS['company_name']} ({BUSINESS_FACTS['short_mark']})\n"
+        f"- Location: {BUSINESS_FACTS['location']}\n"
+        f"- Solutions offered:\n{solutions_bullet_list}\n"
+        "- Typical timelines: 4–7 days for starter business websites; 2–4 weeks for custom ordering portals or RAG AI assistants.\n"
+        "- Indicative starting ranges: Starter Business Website ₹10,000–₹25,000; Shop/Medical/Tuition/E-Commerce Portal ₹18,000–₹55,000; "
+        "Google Sheets CRM ₹4,000–₹15,000; AI Assistant ₹10,000–₹25,000 (FAQ) or ₹25,000–₹90,000 (RAG). Exact quote depends on scope.\n"
+        f"- Existing client payments: UPI ({BUSINESS_FACTS['upi_id']}, Payee: {BUSINESS_FACTS['upi_payee']}) with manual UTR verification via WhatsApp.\n"
+        f"- Contact: Phone / WhatsApp {BUSINESS_FACTS['whatsapp_display']}, Email {BUSINESS_FACTS['email']}, Website {BUSINESS_FACTS['domain']}."
+        f"{context_hint}"
+        f"{rag_section}"
     )
+
+
+def analyze_and_answer_locally(
+    user_message: str,
+    history: list[dict[str, str]] | None = None,
+) -> ChatIntelligenceResult:
+    """Produces a smart, context-aware, multi-intent grounded reply without external API cost."""
+    # Safety guardrail: never accept sensitive banking secrets
+    if contains_sensitive_financial_info(user_message):
+        return ChatIntelligenceResult(
+            reply=(
+                "For your safety, please **never share UPI PINs, OTPs, passwords, or card/CVV details** "
+                "in chat or forms. Chetan Business Solutions will never ask for them.\n\n"
+                f"If you need to verify a completed payment, simply share the **UTR reference number** on WhatsApp ({BUSINESS_FACTS['whatsapp_display']})."
+            ),
+            suggestions=["How can I contact you?", "What solutions do you offer?"],
+            show_whatsapp=True,
+            intent="safety_warning",
+        )
+
+    ranked = retrieve_relevant_chunks(user_message, history, top_k=3)
+    prior_solution = _detect_prior_solution_from_history(history)
+
+    if not ranked:
+        # Context-aware fallback when no keyword matched
+        if prior_solution:
+            return ChatIntelligenceResult(
+                reply=(
+                    f"For the **{prior_solution.title}**, we customize the layout, features, and pricing "
+                    "to match your exact business workflow.\n\n"
+                    f"Share your **10-digit mobile number** right here in chat (or message us on WhatsApp at "
+                    f"**{BUSINESS_FACTS['whatsapp_display']}**) and we'll give you a personalized walkthrough & quote!"
+                ),
+                suggestions=["Pricing & timeline?", "Can I see a demo?", "How can I contact you?"],
+                suggested_solution=prior_solution.solution_name,
+                show_whatsapp=True,
+                matched_chunks=[prior_solution],
+                intent="contextual_fallback",
+            )
+        return ChatIntelligenceResult(
+            reply=(
+                "Thanks for reaching out to **Chetan Business Solutions**! "
+                "We build custom websites, ordering portals (medical stores, tuition classes, mobile/retail shops, restaurants), "
+                "Google Sheets + WhatsApp lead CRMs, and AI website assistants.\n\n"
+                "Tell me what kind of business you run — or share your **mobile number** right here for a quick callback!"
+            ),
+            suggestions=[
+                "What solutions do you offer?",
+                "Medical / Shop website?",
+                "Pricing & timeline?",
+                "AI Chatbot for my site?",
+            ],
+            show_whatsapp=True,
+            intent="fallback",
+        )
+
+    top_chunk, top_score = ranked[0]
+    matched_chunks = [c for c, _ in ranked]
+    active_solution_chunk = top_chunk if top_chunk.solution_name else prior_solution
+
+    # Multi-intent smart merge: e.g., user asks "Medical store website price" or "Coaching portal how many days"
+    if len(ranked) >= 2:
+        second_chunk, second_score = ranked[1]
+        categories = {top_chunk.category, second_chunk.category}
+        if (
+            second_score >= 2.0
+            and "solution_detail" in categories
+            and bool(categories & {"pricing", "process", "demo"})
+        ):
+            sol_chunk = top_chunk if top_chunk.category == "solution_detail" else second_chunk
+            other_chunk = second_chunk if sol_chunk is top_chunk else top_chunk
+
+            if other_chunk.id == "pricing":
+                reply = (
+                    f"{sol_chunk.reply}\n\n"
+                    "**Indicative Pricing:**\n"
+                    "• Starter Business Website: **₹10,000 – ₹25,000**\n"
+                    "• Custom Ordering / Portal Setup: **₹18,000 – ₹55,000** (exact quote depends on features)\n"
+                    "• Optional monthly/annual hosting & support plans available."
+                )
+            elif other_chunk.id == "timeline_process":
+                reply = (
+                    f"{sol_chunk.reply}\n\n"
+                    "**Typical Launch Timeline:** **4–7 days** for a clean business website, or **2–4 weeks** "
+                    "for a custom ordering portal / AI assistant."
+                )
+            else:
+                reply = (
+                    f"{sol_chunk.reply}\n\n"
+                    "**Live Demo:** Drop your mobile number here or tap **Chat on WhatsApp** below and we'll share a live walkthrough!"
+                )
+
+            return ChatIntelligenceResult(
+                reply=reply,
+                suggestions=list(sol_chunk.suggestions or other_chunk.suggestions)[:3],
+                suggested_solution=sol_chunk.solution_name,
+                show_whatsapp=True,
+                matched_chunks=matched_chunks,
+                intent=f"{sol_chunk.id}+{other_chunk.id}",
+            )
+
+    # Contextual follow-up: user asks "how much?" / "how long?" / "demo?" right after discussing a specific solution
+    if top_chunk.id in {"pricing", "timeline_process", "demo_request"} and prior_solution:
+        prefix = f"Regarding the **{prior_solution.title}**:\n\n"
+        return ChatIntelligenceResult(
+            reply=prefix + top_chunk.reply,
+            suggestions=list(top_chunk.suggestions)[:3],
+            suggested_solution=prior_solution.solution_name,
+            show_whatsapp=True,
+            matched_chunks=[prior_solution, top_chunk],
+            intent=f"{prior_solution.id}:{top_chunk.id}",
+        )
+
+    return ChatIntelligenceResult(
+        reply=top_chunk.reply,
+        suggestions=list(top_chunk.suggestions)[:4],
+        suggested_solution=active_solution_chunk.solution_name if active_solution_chunk else None,
+        show_whatsapp=top_chunk.show_whatsapp,
+        matched_chunks=matched_chunks,
+        intent=top_chunk.id,
+    )
+
+
+def answer_from_faq_fallback(
+    user_message: str,
+    history: list[dict[str, str]] | None = None,
+) -> str:
+    """Backward-compatible wrapper returning just the grounded reply text."""
+    return analyze_and_answer_locally(user_message, history).reply
