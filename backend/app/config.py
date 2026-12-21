@@ -109,6 +109,15 @@ class Settings:
             or ""
         ).strip()
     )
+    # Optional OpenAI-compatible embeddings for Hybrid Vector RAG (/embeddings)
+    openai_api_key: str = field(
+        default_factory=lambda: os.getenv("OPENAI_API_KEY", "").strip()
+    )
+    openai_embedding_model: str = field(
+        default_factory=lambda: os.getenv(
+            "OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"
+        ).strip()
+    )
     chat_rate_limit_per_min: int = field(
         default_factory=lambda: int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", "20"))
     )
@@ -171,6 +180,10 @@ class Settings:
     @property
     def gemini_configured(self) -> bool:
         return bool(self.gemini_api_key)
+
+    @property
+    def embeddings_configured(self) -> bool:
+        return bool(self.openai_api_key and self.openai_embedding_model)
 
     @property
     def google_sheets_configured(self) -> bool:

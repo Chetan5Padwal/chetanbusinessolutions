@@ -90,6 +90,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             smtp_configured=settings.smtp_configured,
             whatsapp_configured=is_whatsapp_configured(settings.whatsapp_number),
             gemini_configured=settings.gemini_configured,
+            embeddings_configured=settings.embeddings_configured,
             google_sheets_configured=settings.google_sheets_configured,
             whatsapp_auto_reply_configured=settings.whatsapp_cloud_api_configured,
             customer_email_ack_enabled=bool(

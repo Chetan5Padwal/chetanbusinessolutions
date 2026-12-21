@@ -19,9 +19,11 @@ import httpx
 from .config import Settings
 from .knowledge import (
     ChatIntelligenceResult,
+    KnowledgeChunk,
     analyze_and_answer_locally,
     build_system_instruction,
 )
+from .rag_embeddings import retrieve_semantic_chunks
 
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 VERTEX_EXPRESS_API_BASE = (
@@ -148,7 +150,49 @@ async def generate_chat_reply(
     """
     local_result = analyze_and_answer_locally(message, history)
 
-    if not settings.gemini_configured or local_result.intent == "safety_warning":
+    if local_result.intent == "safety_warning":
+        return local_result.reply, "faq_fallback", None, local_result
+
+    # Hybrid Vector RAG: merge semantic OpenAI embeddings retrieval with local keyword matches
+    merged_chunks: list[KnowledgeChunk] = list(local_result.matched_chunks)
+    if settings.embeddings_configured:
+        semantic_hits = await retrieve_semantic_chunks(settings, message, top_k=3)
+        if semantic_hits:
+            seen_ids = {chunk.id for chunk in merged_chunks}
+            semantic_chunks = [chunk for chunk, _ in semantic_hits]
+            # Put high-confidence semantic hits first when keyword matcher fell back
+            if local_result.intent in {"fallback", "contextual_fallback"}:
+                top_sem = semantic_chunks[0]
+                merged_chunks = [*semantic_chunks, *[c for c in merged_chunks if c.id not in {x.id for x in semantic_chunks}]]
+                resolved_solution = (
+                    next((c.solution_name for c in semantic_chunks if c.solution_name), None)
+                    or local_result.suggested_solution
+                )
+                local_result = ChatIntelligenceResult(
+                    reply=top_sem.reply or local_result.reply,
+                    suggestions=list(top_sem.suggestions) if top_sem.suggestions else local_result.suggestions,
+                    suggested_solution=resolved_solution,
+                    show_whatsapp=top_sem.show_whatsapp or local_result.show_whatsapp,
+                    matched_chunks=merged_chunks[:4],
+                    intent=f"semantic:{top_sem.id}",
+                )
+            else:
+                for sem_chunk in semantic_chunks:
+                    if sem_chunk.id not in seen_ids:
+                        merged_chunks.append(sem_chunk)
+                        seen_ids.add(sem_chunk.id)
+                local_result = ChatIntelligenceResult(
+                    reply=local_result.reply,
+                    suggestions=local_result.suggestions,
+                    suggested_solution=local_result.suggested_solution
+                    or next((c.solution_name for c in semantic_chunks if c.solution_name), None),
+                    show_whatsapp=local_result.show_whatsapp
+                    or any(c.show_whatsapp for c in semantic_chunks[:1]),
+                    matched_chunks=merged_chunks[:4],
+                    intent=local_result.intent,
+                )
+
+    if not settings.gemini_configured:
         return local_result.reply, "faq_fallback", None, local_result
 
     system_prompt = build_system_instruction(

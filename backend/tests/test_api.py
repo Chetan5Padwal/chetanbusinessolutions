@@ -40,6 +40,7 @@ def make_client(
         google_sheets_webhook_url=google_sheets_webhook_url,
         gemini_api_key="",
         llm_base_url="",
+        openai_api_key="",
         chat_rate_limit_per_min=chat_rate_limit_per_min,
         smtp_host="smtp.gmail.com" if smtp_configured else "",
         smtp_user="owner@gmail.com" if smtp_configured else "",
@@ -506,3 +507,95 @@ def test_chat_auto_captures_visitor_mobile_to_email_and_google_sheet(
     assert sheet_calls[0]["name"] == "Kiran"
     assert sheet_calls[0]["mobile"] == "+91 98765 43210"
     assert sheet_calls[0]["whatsapp_reply_url"].startswith("https://wa.me/919876543210?text=")
+
+
+def test_chat_hybrid_vector_embeddings_rag_and_caching(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    embed_calls: list[list[str]] = []
+    chat_payloads: list[dict[str, Any]] = []
+
+    class _FakeResp:
+        def __init__(self, body: dict[str, Any]) -> None:
+            self._body = body
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return self._body
+
+    async def fake_async_post(self: Any, url: str, **kwargs: Any) -> _FakeResp:
+        payload = kwargs.get("json") or {}
+        if url.endswith("/embeddings"):
+            inputs = list(payload.get("input") or [])
+            embed_calls.append(inputs)
+            data = []
+            for idx, text in enumerate(inputs):
+                lower = text.lower()
+                if "medical store" in lower or "syrups" in lower or "physician notes" in lower:
+                    vec = [1.0, 0.0, 0.0]
+                elif "coaching" in lower:
+                    vec = [0.0, 1.0, 0.0]
+                else:
+                    vec = [0.0, 0.0, 1.0]
+                data.append({"index": idx, "embedding": vec})
+            return _FakeResp({"data": data})
+
+        chat_payloads.append(payload)
+        return _FakeResp(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "We can build a Medical Store Digital Ordering Website for your pharmacy!"
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_async_post)
+
+    settings = Settings(
+        app_name="Test RAG API",
+        data_dir=tmp_path / "data",
+        whatsapp_number="917420953494",
+        whatsapp_app_secret="",
+        gemini_api_key="sk-test-chat",
+        gemini_model="google/gemma-4-31b-it",
+        llm_base_url="https://aicredits.in/v1",
+        openai_api_key="sk-test-embed",
+        openai_embedding_model="text-embedding-3-small",
+        smtp_host="",
+        smtp_user="",
+        smtp_password="",
+        notify_email="",
+    )
+    client = TestClient(create_app(settings_override=settings))
+
+    # Zero-keyword paraphrase: no keyword overlap at all, pure semantic vector retrieval!
+    res1 = client.post(
+        "/api/chat",
+        json={"message": "I want to sell syrups and tablets with physician notes"},
+    )
+    assert res1.status_code == 200
+    body1 = res1.json()
+    assert body1["mode"] == "gemini"
+    assert body1["model"] == "google/gemma-4-31b-it"
+    assert body1["suggested_solution"] == "Medical Store Digital Ordering Website"
+    assert (tmp_path / "data" / "kb_embeddings_cache.json").exists()
+    # First call: 1 batch call for KB chunks + 1 call for user query
+    assert len(embed_calls) == 2
+    assert len(embed_calls[0]) > 5
+    assert len(embed_calls[1]) == 1
+    assert "Medical Store Digital Ordering Website" in chat_payloads[0]["messages"][0]["content"]
+
+    # Second call reuses cached KB vectors -> only 1 extra embedding call (for the query)
+    res2 = client.post(
+        "/api/chat",
+        json={"message": "Can people upload doctor slips for syrups?"},
+    )
+    assert res2.status_code == 200
+    assert len(embed_calls) == 3
+    assert len(embed_calls[2]) == 1

@@ -18,6 +18,7 @@ class HealthResponse(BaseModel):
     smtp_configured: bool
     whatsapp_configured: bool
     gemini_configured: bool
+    embeddings_configured: bool = False
     google_sheets_configured: bool = False
     whatsapp_auto_reply_configured: bool = False
     customer_email_ack_enabled: bool = True

@@ -627,17 +627,15 @@ def _tokenize(text: str) -> list[str]:
 def _fuzzy_keyword_match(token: str, keyword: str) -> float:
     if token == keyword:
         return 1.0
-    # Prefix match for plurals/stems (e.g. "websites" -> "website", "chatbots" -> "chatbot")
+    # Standard plural/inflection match (e.g. "websites" -> "website", "chatbots" -> "chatbot")
     if len(token) >= 4 and len(keyword) >= 4:
-        if token.startswith(keyword) or keyword.startswith(token):
-            return 0.85
+        if token in (f"{keyword}s", f"{keyword}es") or keyword in (f"{token}s", f"{token}es"):
+            return 0.92
         # Fuzzy typo tolerance for words of length >= 5 (e.g. "medcal" -> "medical", "pricng" -> "pricing")
-        if abs(len(token) - len(keyword)) <= 2 and token[0] == keyword[0]:
+        if len(token) >= 5 and len(keyword) >= 5 and abs(len(token) - len(keyword)) <= 2 and token[0] == keyword[0]:
             ratio = SequenceMatcher(None, token, keyword).ratio()
-            if ratio >= 0.85:
+            if ratio >= 0.86:
                 return 0.90
-            if ratio >= 0.80:
-                return 0.75
     return 0.0
 
 
