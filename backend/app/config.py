@@ -90,7 +90,7 @@ class Settings:
         or "en"
     )
 
-    # Optional Gemini API settings for the AI FAQ assistant (/api/chat)
+    # Optional LLM / Gemini / OpenAI-compatible gateway settings for the AI assistant (/api/chat)
     gemini_api_key: str = field(
         default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip()
     )
@@ -99,6 +99,14 @@ class Settings:
             os.getenv("GEMINI_MODEL")
             or os.getenv("GEMINI_CHAT_MODEL")
             or "gemini-2.5-flash"
+        ).strip()
+    )
+    llm_base_url: str = field(
+        default_factory=lambda: (
+            os.getenv("LLM_BASE_URL")
+            or os.getenv("OPENAI_BASE_URL")
+            or os.getenv("base_url")
+            or ""
         ).strip()
     )
     chat_rate_limit_per_min: int = field(

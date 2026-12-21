@@ -39,6 +39,7 @@ def make_client(
         whatsapp_enquiry_template_name=whatsapp_enquiry_template_name,
         google_sheets_webhook_url=google_sheets_webhook_url,
         gemini_api_key="",
+        llm_base_url="",
         chat_rate_limit_per_min=chat_rate_limit_per_min,
         smtp_host="smtp.gmail.com" if smtp_configured else "",
         smtp_user="owner@gmail.com" if smtp_configured else "",

@@ -151,6 +151,56 @@ async def generate_chat_reply(
     if not settings.gemini_configured or local_result.intent == "safety_warning":
         return local_result.reply, "faq_fallback", None, local_result
 
+    system_prompt = build_system_instruction(
+        retrieved_chunks=local_result.matched_chunks,
+        active_solution=local_result.suggested_solution,
+    )
+
+    # Path A: OpenAI-compatible gateway (e.g. aicredits.in / OpenRouter / LiteLLM)
+    if settings.llm_base_url:
+        oai_messages: list[dict[str, str]] = [
+            {"role": "system", "content": system_prompt}
+        ]
+        for turn in history[-6:]:
+            role = "assistant" if turn.get("role") == "assistant" else "user"
+            content = str(turn.get("content", "")).strip()
+            if content:
+                oai_messages.append({"role": role, "content": content})
+        oai_messages.append({"role": "user", "content": message})
+
+        oai_url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
+        oai_payload = {
+            "model": settings.gemini_model,
+            "messages": oai_messages,
+            "temperature": 0.3,
+            "max_tokens": 480,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                response = await client.post(
+                    oai_url,
+                    headers={
+                        "Authorization": f"Bearer {settings.gemini_api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=oai_payload,
+                )
+                response.raise_for_status()
+                data = response.json()
+
+            choices = data.get("choices") or []
+            content_raw = (
+                choices[0].get("message", {}).get("content", "") if choices else ""
+            )
+            text = str(content_raw or "").strip()
+            if text:
+                return text, "gemini", settings.gemini_model, local_result
+        except Exception:
+            pass
+
+        return local_result.reply, "faq_fallback", None, local_result
+
+    # Path B: Native Google AI Studio (`AIza...`) or Vertex AI Express (`AQ....`)
     contents: list[dict[str, Any]] = []
     for turn in history[-6:]:
         gemini_role = "model" if turn.get("role") == "assistant" else "user"
@@ -162,17 +212,12 @@ async def generate_chat_reply(
         )
     contents.append({"role": "user", "parts": [{"text": message}]})
 
-    system_prompt = build_system_instruction(
-        retrieved_chunks=local_result.matched_chunks,
-        active_solution=local_result.suggested_solution,
-    )
-
     payload = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
         "generationConfig": {
             "temperature": 0.3,
-            "maxOutputTokens": 380,
+            "maxOutputTokens": 480,
         },
     }
 
