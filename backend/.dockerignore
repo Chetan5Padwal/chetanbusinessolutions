@@ -1,0 +1,25 @@
+# Backend Docker build context exclusions (backend/Dockerfile)
+# Prevents secrets, local virtualenvs, runtime data, and tests from entering the backend image.
+
+.venv
+venv
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+
+# Never bake environment secrets, keys, or runtime data into the image
+.env
+.env.*
+*.pem
+*.key
+*.log
+data/
+
+# Exclude test suite and standalone helper scripts from production image
+tests/
+pytest.ini
+scripts/
+requirements-dev.txt
+.DS_Store
+Thumbs.db

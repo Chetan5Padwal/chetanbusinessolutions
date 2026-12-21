@@ -1,17 +1,28 @@
+# Stage 1: Build the Vite + React production bundle into /app/dist
 FROM node:20-alpine AS builder
 WORKDIR /app
 
+# Copy dependency manifests first for optimal Docker layer caching
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
+# Copy only files required for the frontend production build
 COPY index.html vite.config.js ./
 COPY public ./public
 COPY src ./src
 
 RUN npm run build
 
-FROM nginx:1.27-alpine
-COPY deploy/docker/frontend.nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
-EXPOSE 80
+# Stage 2: Serve static assets with unprivileged Nginx (non-root UID 101, port 8080)
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+
+COPY --chown=nginx:nginx deploy/docker/frontend.nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
+
+USER nginx
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1
+
 CMD ["nginx", "-g", "daemon off;"]

@@ -1,5 +1,10 @@
+# Docker Compose deployment for single-host AWS EC2 (behind shared Caddy reverse proxy on `web_proxy`)
+# Note: Neither service publishes host ports — all external HTTP/HTTPS traffic enters solely via Caddy (80/443).
+# For tagged releases and instant rollbacks: IMAGE_TAG=v2026-12-21 docker compose up -d --build
+
 services:
   business_website_backend:
+    image: business-website-backend:${IMAGE_TAG:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -11,18 +16,70 @@ services:
       DATA_DIR: /app/data
     volumes:
       - ./backend/data:/app/data
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,mode=1777,size=32m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - web_proxy
 
   business_website_frontend:
+    image: business-website-frontend:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile.frontend
     container_name: business_website_frontend
     restart: unless-stopped
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,mode=1777,size=16m,noexec,nosuid
+      - /var/cache/nginx:rw,mode=1777,size=16m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       business_website_backend:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - web_proxy
 

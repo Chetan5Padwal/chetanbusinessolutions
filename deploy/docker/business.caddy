@@ -1,3 +1,8 @@
+# Caddy reverse-proxy rules for Chetan Business Solutions (chetanbusinessolutions.in)
+# Caddy runs on the shared `web_proxy` Docker network and terminates HTTPS automatically (Let's Encrypt)
+# with built-in HTTP (80) -> HTTPS (443) redirection.
+# Internal app ports (backend:8000, frontend:8080) are never published to the EC2 host.
+
 (business_website_routes) {
     encode zstd gzip
 
@@ -6,6 +11,7 @@
         X-Frame-Options "SAMEORIGIN"
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "geolocation=(), microphone=(), camera=()"
+        Strict-Transport-Security "max-age=31536000"
         -Server
     }
 
@@ -20,7 +26,7 @@
     }
 
     handle {
-        reverse_proxy business_website_frontend:80
+        reverse_proxy business_website_frontend:8080
     }
 }
 
@@ -30,8 +36,4 @@ chetanbusinessolutions.in {
 
 www.chetanbusinessolutions.in {
     redir https://chetanbusinessolutions.in{uri} permanent
-}
-
-business.13-203-121-215.sslip.io {
-    import business_website_routes
 }

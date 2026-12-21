@@ -1,0 +1,28 @@
+# Frontend Docker build context exclusions (Dockerfile.frontend)
+# Prevents secrets, dependencies, git history, backend files, and PDFs from entering the build context.
+
+.git
+.gitignore
+node_modules
+dist
+
+# Never allow secrets or keys into the frontend build context
+.env
+.env.*
+*.pem
+*.key
+*.tar.gz
+*.log
+
+# Exclude backend and non-frontend deployment files
+backend
+deploy/ec2
+deploy/cloudrun
+deploy/*.pdf
+deploy/docker/business.caddy
+deploy/docker/DOCKER_EC2_GUIDE.md
+Dockerfile.cloudrun
+docker-compose.yml
+README.md
+.DS_Store
+Thumbs.db
