@@ -39,6 +39,8 @@ BUSINESS_FACTS: dict[str, Any] = {
         "Service Appointment and Job Tracking System",
         "Customer Document Self-Service Portal",
         "AI FAQ and Knowledge-Base Assistant",
+        "Merchant Onboarding — Configuring QR Code and Soundbox",
+        "Payment Gateway Integration",
     ],
 }
 
@@ -144,14 +146,14 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
     # --- All Solutions Overview ---
     KnowledgeChunk(
         id="solutions_overview",
-        title="All 10 Digital Solutions",
+        title="All 12 Digital Solutions",
         category="solutions",
         keywords=("solution", "solutions", "service", "services", "offer", "offerings", "catalog", "list", "all", "products", "software", "digital"),
         phrases=("what do you do", "what do you build", "what solutions", "what services", "list of services"),
         reply=(
-            "At **Chetan Business Solutions**, we build custom business websites and these **10 tailored digital solutions**:\n"
+            "At **Chetan Business Solutions**, we build custom business websites and these **12 tailored digital solutions**:\n"
             + "\n".join(f"• {name}" for name in BUSINESS_FACTS["solutions"])
-            + "\n\nTell me your business type (e.g., medical store, tuition class, mobile shop, restaurant) "
+            + "\n\nTell me your business type (e.g., medical store, tuition class, mobile shop, merchant QR/Soundbox, or payment gateway) "
             "and I'll share the exact features & timeline!"
         ),
         rag_summary="Solutions offered: " + ", ".join(BUSINESS_FACTS["solutions"]) + ".",
@@ -394,6 +396,54 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
             "AI Chatbot pricing?",
             "How does RAG work?",
             "How many days to launch?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 11. Merchant Onboarding — QR Code & Soundbox ---
+    KnowledgeChunk(
+        id="solution_merchant_onboarding",
+        title="Merchant Onboarding — Configuring QR Code and Soundbox",
+        category="solution_detail",
+        keywords=("merchant", "onboarding", "soundbox", "speaker", "qr", "qrcode", "bharatpe", "paytm", "phonepe", "gpay", "pos", "settlement", "kyc"),
+        phrases=("merchant onboarding", "soundbox", "qr code", "qr code and soundbox", "configuring qr", "payment speaker"),
+        solution_name="Merchant Onboarding — Configuring QR Code and Soundbox",
+        reply=(
+            "Our **Merchant Onboarding — Configuring QR Code and Soundbox** service gets your shop ready for smooth, verified digital payments:\n"
+            "• End-to-end merchant account onboarding & KYC documentation guidance\n"
+            "• Business QR code generation, standee/counter setup & bank settlement verification\n"
+            "• Audio Soundbox configuration & live test transaction check for instant voice payment alerts\n"
+            "• Staff walkthrough on checking daily settlements & transaction history\n\n"
+            "Share your shop name or mobile number right here and we'll help you get onboarded quickly!"
+        ),
+        rag_summary="Merchant Onboarding — Configuring QR Code and Soundbox covers shop merchant KYC onboarding, UPI business QR code setup, Soundbox voice-alert configuration, and bank settlement verification.",
+        suggestions=(
+            "Merchant onboarding details?",
+            "Payment gateway integration?",
+            "How can I contact you?",
+        ),
+        show_whatsapp=True,
+    ),
+    # --- 12. Payment Gateway Integration ---
+    KnowledgeChunk(
+        id="solution_gateway_integration",
+        title="Payment Gateway Integration",
+        category="solution_detail",
+        keywords=("gateway", "razorpay", "cashfree", "payu", "stripe", "ccavenue", "instamojo", "checkout", "webhook", "integration", "onlinepayment"),
+        phrases=("gateway integration", "payment gateway", "razorpay integration", "online checkout", "accept online payments"),
+        solution_name="Payment Gateway Integration",
+        reply=(
+            "Our **Payment Gateway Integration** service enables secure online UPI, Card, and NetBanking checkout directly on your website or web portal:\n"
+            "• Integration with leading Indian gateways (**Razorpay, Cashfree, PayU, PhonePe PG**)\n"
+            "• Secure server-side payment signature & webhook verification (prevents fake payment confirmations)\n"
+            "• Automatic order status updates, customer receipts & settlement tracking\n"
+            "• Complete test-mode (sandbox) and live production verification\n\n"
+            "Tell us which website or platform you want to integrate and share your mobile number for a quick quote!"
+        ),
+        rag_summary="Payment Gateway Integration integrates Razorpay, Cashfree, PayU, or PhonePe PG into websites/portals with secure server-side webhook verification, UPI/Card/NetBanking checkout, and automated receipts.",
+        suggestions=(
+            "Gateway integration pricing?",
+            "How many days to launch?",
+            "How can I contact you?",
         ),
         show_whatsapp=True,
     ),

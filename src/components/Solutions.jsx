@@ -4,11 +4,13 @@ import {
   Bot,
   Building2,
   CalendarCheck,
+  CreditCard,
   FolderOpen,
   GraduationCap,
   Layers,
   Package,
   Pill,
+  QrCode,
   Users,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -26,6 +28,8 @@ const ICON_MAP = {
   CalendarCheck,
   FolderOpen,
   Bot,
+  QrCode,
+  CreditCard,
 };
 
 export default function Solutions() {

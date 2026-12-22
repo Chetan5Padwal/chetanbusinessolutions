@@ -112,6 +112,16 @@ export const siteConfig = {
         name: 'AI FAQ and Knowledge-Base Assistant',
         icon: 'Bot',
       },
+      {
+        id: 'merchant-onboarding',
+        name: 'Merchant Onboarding — Configuring QR Code and Soundbox',
+        icon: 'QrCode',
+      },
+      {
+        id: 'gateway-integration',
+        name: 'Payment Gateway Integration',
+        icon: 'CreditCard',
+      },
     ],
   },
 
