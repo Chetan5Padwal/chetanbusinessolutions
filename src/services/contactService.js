@@ -20,6 +20,13 @@ export function isWhatsAppConfigured(rawNumber = '') {
 
 export const WHATSAPP_CLICK_EVENT = 'cbs:whatsapp-enquiry-started';
 export const SELECT_SOLUTION_EVENT = 'cbs:select-solution';
+export const OPEN_CHAT_EVENT = 'cbs:open-chat-assistant';
+
+export function openChatAssistant() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT));
+  }
+}
 
 export function notifyWhatsAppEnquiryStarted() {
   if (typeof window !== 'undefined') {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, Sparkles, X } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
+import { openChatAssistant } from '../services/contactService';
 
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -10,6 +11,10 @@ export default function Navbar() {
   );
 
   const handleClose = () => setMobileOpen(false);
+  const handleAskAi = () => {
+    setMobileOpen(false);
+    openChatAssistant();
+  };
 
   return (
     <header className="navbar">
@@ -33,6 +38,16 @@ export default function Navbar() {
           <a href="#contact" className="btn btn--primary btn--sm">
             Contact Us
           </a>
+          {siteConfig.chatbot?.enabled && (
+            <button
+              type="button"
+              className="btn btn--ai btn--sm"
+              onClick={handleAskAi}
+            >
+              <Sparkles size={15} aria-hidden="true" />
+              <span>{siteConfig.chatbot.buttonLabel || 'Ask AI'}</span>
+            </button>
+          )}
         </div>
 
         <button
@@ -61,13 +76,25 @@ export default function Navbar() {
               </a>
             ))}
           </nav>
-          <a
-            href="#contact"
-            className="btn btn--primary navbar__mobile-cta"
-            onClick={handleClose}
-          >
-            Contact Us
-          </a>
+          <div className="navbar__mobile-actions">
+            <a
+              href="#contact"
+              className="btn btn--primary navbar__mobile-cta"
+              onClick={handleClose}
+            >
+              Contact Us
+            </a>
+            {siteConfig.chatbot?.enabled && (
+              <button
+                type="button"
+                className="btn btn--ai navbar__mobile-cta"
+                onClick={handleAskAi}
+              >
+                <Sparkles size={16} aria-hidden="true" />
+                <span>{siteConfig.chatbot.buttonLabel || 'Ask AI'}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </header>

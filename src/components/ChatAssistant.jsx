@@ -12,6 +12,7 @@ import {
 import { siteConfig } from '../config/siteConfig';
 import {
   notifyWhatsAppEnquiryStarted,
+  OPEN_CHAT_EVENT,
   selectSolutionForEnquiry,
   sendChatMessage,
 } from '../services/contactService';
@@ -64,6 +65,14 @@ export default function ChatAssistant() {
       listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, loading, isOpen]);
+
+  useEffect(() => {
+    const handleOpenChat = () => {
+      setIsOpen(true);
+    };
+    window.addEventListener(OPEN_CHAT_EVENT, handleOpenChat);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, handleOpenChat);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
