@@ -592,6 +592,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 wa_prompt = f"{wa_prompt} (Ref: {lead_reference_id})"
             whatsapp_url = build_whatsapp_url(settings.whatsapp_number, wa_prompt)
 
+        if "within 1 week" not in reply.lower():
+            reply = f"{reply.rstrip()}\n\n**Service will be deployed within 1 week.**"
+
         return ChatResponse(
             reply=reply,
             mode=mode,

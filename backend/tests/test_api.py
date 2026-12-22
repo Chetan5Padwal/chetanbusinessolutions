@@ -410,6 +410,7 @@ def test_chat_intelligent_typo_tolerance_context_memory_and_hinglish(tmp_path: P
     assert res1.status_code == 200
     body1 = res1.json()
     assert "Medical Store Digital Ordering Website" in body1["reply"]
+    assert "service will be deployed within 1 week" in body1["reply"].lower()
     assert body1["suggested_solution"] == "Medical Store Digital Ordering Website"
     assert len(body1["suggestions"]) >= 2
     assert body1["whatsapp_url"].startswith("https://wa.me/917420953494?text=")

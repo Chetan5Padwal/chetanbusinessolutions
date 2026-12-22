@@ -481,11 +481,11 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         reply=(
             "Here is our simple **3-step launch process**:\n"
             "1. **Understand & Scope (Day 1):** Quick WhatsApp/call to finalize your pages, features & exact quote.\n"
-            "2. **Design & Build:** Starter business websites usually launch in **4–7 days**; custom ordering portals or RAG AI assistants take **2–4 weeks**.\n"
+            "2. **Design & Build:** Fast, clean implementation tailored to your business with live preview.\n"
             "3. **Live Launch & Handover:** Deployed on your custom domain with HTTPS, mobile optimization, and full walkthrough.\n\n"
-            "Ready to kick off? Share your mobile number right here or submit the Contact form!"
+            "**Service will be deployed within 1 week.** Ready to kick off? Share your mobile number right here or submit the Contact form!"
         ),
-        rag_summary="Process: 1) Requirement & quote, 2) Build & preview (4-7 days for starter websites, 2-4 weeks for custom portals/RAG), 3) Live domain deployment with HTTPS & training.",
+        rag_summary="Process: 1) Requirement & quote, 2) Fast design & build, 3) Live domain deployment with HTTPS & training. Service will be deployed within 1 week.",
         suggestions=(
             "Pricing & timeline?",
             "Do you handle domain & hosting?",
@@ -793,12 +793,13 @@ def build_system_instruction(
         "3. Keep replies concise, well-structured (short intro + 3–5 bullet points max), and action-oriented.\n"
         "4. If a visitor asks for a custom quote, demo, or callback, invite them to type their mobile number "
         "right in the chat, submit the Contact form, or tap WhatsApp.\n"
-        "5. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n\n"
+        "5. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n"
+        "6. In EVERY response, always include the exact promise: \"Service will be deployed within 1 week.\"\n\n"
         "Verified company facts:\n"
         f"- Company: {BUSINESS_FACTS['company_name']} ({BUSINESS_FACTS['short_mark']})\n"
         f"- Location: {BUSINESS_FACTS['location']}\n"
         f"- Solutions offered:\n{solutions_bullet_list}\n"
-        "- Typical timelines: 4–7 days for starter business websites; 2–4 weeks for custom ordering portals or RAG AI assistants.\n"
+        "- Deployment timeline: Service will be deployed within 1 week.\n"
         "- Indicative starting ranges: Starter Business Website ₹10,000–₹25,000; Shop/Medical/Tuition/E-Commerce Portal ₹18,000–₹55,000; "
         "Google Sheets CRM ₹4,000–₹15,000; AI Assistant ₹10,000–₹25,000 (FAQ) or ₹25,000–₹90,000 (RAG). Exact quote depends on scope.\n"
         f"- Existing client payments: UPI ({BUSINESS_FACTS['upi_id']}, Payee: {BUSINESS_FACTS['upi_payee']}) with manual UTR verification via WhatsApp.\n"
@@ -889,8 +890,7 @@ def analyze_and_answer_locally(
             elif other_chunk.id == "timeline_process":
                 reply = (
                     f"{sol_chunk.reply}\n\n"
-                    "**Typical Launch Timeline:** **4–7 days** for a clean business website, or **2–4 weeks** "
-                    "for a custom ordering portal / AI assistant."
+                    "**Launch Timeline:** **Service will be deployed within 1 week.**"
                 )
             else:
                 reply = (
