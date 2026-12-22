@@ -320,10 +320,10 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
             "• Clean product catalog with categories, search & price management\n"
             "• Customer/retailer cart checkout + WhatsApp & email order alerts\n"
             "• Dedicated Admin Dashboard to add/edit products & track orders\n"
-            "• Isolated cloud database, custom domain & automatic HTTPS\n\n"
+            "• Mobile-friendly design on your own domain\n\n"
             "Tell me what products you sell and whether you need B2C or B2B wholesale ordering!"
         ),
-        rag_summary="Distributor and Retailer Ordering Portal & local E-Commerce websites include searchable catalogs, cart/WhatsApp ordering, admin panel, and isolated cloud databases.",
+        rag_summary="Distributor and Retailer Ordering Portal & local E-Commerce websites include searchable catalogs, cart/WhatsApp ordering, admin panel, and mobile-friendly setup on your own domain.",
         suggestions=(
             "E-commerce portal pricing?",
             "How many days to launch?",
@@ -496,19 +496,15 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
     # --- Domain, Hosting, Security & Maintenance ---
     KnowledgeChunk(
         id="hosting_security",
-        title="Domain, Cloud Hosting, SSL & Security",
+        title="Domain, Hosting & Technical Setup",
         category="infrastructure",
         keywords=("domain", "hosting", "host", "server", "aws", "ec2", "cloud", "ssl", "https", "secure", "security", "cloudflare", "maintenance", "support", "backup", "backups", "mobile", "responsive", "seo"),
-        phrases=("custom domain", "is it secure", "who handles hosting", "domain and hosting", "mobile friendly", "google business"),
+        phrases=("custom domain", "is it secure", "who handles hosting", "domain and hosting", "domain & hosting", "do you handle domain"),
         reply=(
-            "Yes — we handle the complete technical setup end-to-end so you never have to worry about servers:\n"
-            "• **Custom Domain:** `.in` or `.com` domain setup\n"
-            "• **Cloud Hosting:** Fast AWS cloud hosting with isolated containers & regular backups\n"
-            "• **Security & HTTPS:** Valid SSL padlock (HTTPS), security headers, and Cloudflare protection\n"
-            "• **Mobile-First & SEO-Ready:** Fast loading on 4G/5G phones + Google Business Profile guidance\n\n"
-            "Ongoing hosting, updates, and technical support are available on simple monthly or annual plans."
+            "Yes, we handle the complete technical setup so you don't have to worry about the backend.\n\n"
+            "**Service will be deployed within 1 week.**"
         ),
-        rag_summary="Full technical setup included: custom .in/.com domain setup, AWS cloud hosting with isolated containers, automatic HTTPS SSL, Cloudflare protection, backups, and mobile-first SEO-ready design.",
+        rag_summary="Yes, we handle the complete technical setup so you don't have to worry about the backend. Do not disclose internal server/cloud/Docker/Cloudflare details.",
         suggestions=(
             "Pricing & timeline?",
             "What solutions do you offer?",
@@ -794,7 +790,10 @@ def build_system_instruction(
         "4. If a visitor asks for a custom quote, demo, or callback, invite them to type their mobile number "
         "right in the chat, submit the Contact form, or tap WhatsApp.\n"
         "5. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n"
-        "6. In EVERY response, always include the exact promise: \"Service will be deployed within 1 week.\"\n\n"
+        "6. In EVERY response, always include the exact promise: \"Service will be deployed within 1 week.\"\n"
+        "7. NEVER disclose internal technical architecture (such as AWS, EC2, Docker, containers, Cloudflare, "
+        "servers, or databases). If asked about domain, hosting, or technical setup, answer concisely: "
+        "\"Yes, we handle the complete technical setup so you don't have to worry about the backend.\"\n\n"
         "Verified company facts:\n"
         f"- Company: {BUSINESS_FACTS['company_name']} ({BUSINESS_FACTS['short_mark']})\n"
         f"- Location: {BUSINESS_FACTS['location']}\n"

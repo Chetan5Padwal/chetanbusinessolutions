@@ -439,6 +439,15 @@ def test_chat_intelligent_typo_tolerance_context_memory_and_hinglish(tmp_path: P
     assert "never share" in body3["reply"].lower()
     assert body3["lead_captured"] is False
 
+    # 4. Domain & hosting stays concise with zero internal technical leakage
+    res4 = client.post("/api/chat", json={"message": "Do you handle domain & hosting?"})
+    assert res4.status_code == 200
+    body4 = res4.json()
+    assert "Yes, we handle the complete technical setup so you don't have to worry about the backend." in body4["reply"]
+    assert "service will be deployed within 1 week" in body4["reply"].lower()
+    for hidden in ("aws", "ec2", "docker", "cloudflare"):
+        assert hidden not in body4["reply"].lower()
+
 
 def test_chat_auto_captures_visitor_mobile_to_email_and_google_sheet(
     tmp_path: Path, monkeypatch: Any

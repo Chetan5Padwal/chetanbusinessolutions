@@ -150,7 +150,7 @@ async def generate_chat_reply(
     """
     local_result = analyze_and_answer_locally(message, history)
 
-    if local_result.intent == "safety_warning":
+    if local_result.intent in {"safety_warning", "hosting_security"}:
         return local_result.reply, "faq_fallback", None, local_result
 
     # Hybrid Vector RAG: merge semantic OpenAI embeddings retrieval with local keyword matches
