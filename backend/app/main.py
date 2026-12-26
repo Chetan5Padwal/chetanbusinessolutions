@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
 from .config import Settings, get_settings
-from .knowledge import extract_lead_from_message
+from .knowledge import extract_lead_from_message, get_one_week_note
 from .email_service import (
     build_customer_enquiry_ack_email,
     build_enquiry_email,
@@ -455,6 +455,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             settings,
             message=payload.message,
             history=history_dicts,
+            language=payload.language,
         )
 
         # Automatic smart lead capture whenever a visitor shares a mobile number or email in chat
@@ -568,11 +569,24 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
             contact_display = " / ".join(p for p in (extracted.mobile, extracted.email) if p)
             topic_note = f" regarding **{intel.suggested_solution}**" if intel.suggested_solution else ""
-            lead_ack = (
-                f"Thank you{f', {extracted.name}' if extracted.name else ''}! "
-                f"I have shared your contact details (**{contact_display}**){topic_note} with our team at "
-                f"**Chetan Business Solutions** (Ref: `{lead_reference_id}`). We will get back to you shortly!"
-            )
+            if payload.language == "mr":
+                lead_ack = (
+                    f"धन्यवाद{f', {extracted.name}' if extracted.name else ''}! "
+                    f"तुमची संपर्क माहिती (**{contact_display}**) **Chetan Business Solutions** टीमकडे पाठवली आहे "
+                    f"(Ref: `{lead_reference_id}`). आम्ही लवकरच तुमच्याशी संपर्क करू!"
+                )
+            elif payload.language == "hi":
+                lead_ack = (
+                    f"धन्यवाद{f', {extracted.name}' if extracted.name else ''}! "
+                    f"आपकी contact details (**{contact_display}**) **Chetan Business Solutions** टीम को भेज दी गई हैं "
+                    f"(Ref: `{lead_reference_id}`)। हम जल्दी ही आपसे संपर्क करेंगे!"
+                )
+            else:
+                lead_ack = (
+                    f"Thank you{f', {extracted.name}' if extracted.name else ''}! "
+                    f"I have shared your contact details (**{contact_display}**){topic_note} with our team at "
+                    f"**Chetan Business Solutions** (Ref: `{lead_reference_id}`). We will get back to you shortly!"
+                )
             # If the user ALSO asked a specific product/pricing question in the same message, keep that answer too
             if intel.intent not in {"contact", "fallback", "contextual_fallback", "greeting", "thanks"}:
                 reply = f"{lead_ack}\n\n{reply}"
@@ -593,7 +607,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             whatsapp_url = build_whatsapp_url(settings.whatsapp_number, wa_prompt)
 
         if "within 1 week" not in reply.lower():
-            reply = f"{reply.rstrip()}\n\n**Service will be deployed within 1 week.**"
+            reply = f"{reply.rstrip()}\n\n{get_one_week_note(payload.language)}"
 
         return ChatResponse(
             reply=reply,

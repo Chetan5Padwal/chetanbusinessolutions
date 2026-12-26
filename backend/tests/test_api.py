@@ -609,3 +609,145 @@ def test_chat_hybrid_vector_embeddings_rag_and_caching(
     assert res2.status_code == 200
     assert len(embed_calls) == 3
     assert len(embed_calls[2]) == 1
+
+
+def test_chat_multilingual_marathi_hindi_and_devanagari_lead_capture(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    sheet_calls: list[dict[str, Any]] = []
+
+    class _FakeSheetResp:
+        status_code = 200
+        text = '{"ok": true}'
+
+        def json(self) -> dict[str, Any]:
+            return {"ok": True}
+
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **kw: (sheet_calls.append(kw.get("json") or {}), _FakeSheetResp())[1],
+    )
+
+    client = make_client(
+        tmp_path,
+        whatsapp_number="917420953494",
+        google_sheets_webhook_url="https://script.google.com/macros/s/test/exec",
+    )
+
+    # 1. Marathi domain & hosting query -> concise Marathi reply + 1-week promise + zero tech leakage
+    res_mr = client.post(
+        "/api/chat",
+        json={
+            "message": "डोमेन आणि होस्टिंग तुम्ही देता का?",
+            "language": "mr",
+        },
+    )
+    assert res_mr.status_code == 200
+    body_mr = res_mr.json()
+    assert "तांत्रिक सेटअप" in body_mr["reply"]
+    assert "within 1 week" in body_mr["reply"].lower()
+    for hidden in ("aws", "ec2", "docker", "cloudflare"):
+        assert hidden not in body_mr["reply"].lower()
+    assert any("?" in s or "किंमत" in s or "सेवा" in s for s in body_mr["suggestions"])
+
+    # 2. Hindi/Hinglish domain & hosting query -> concise Hindi reply + 1-week promise
+    res_hi = client.post(
+        "/api/chat",
+        json={
+            "message": "क्या Domain और Hosting आप handle करते हैं?",
+            "language": "hi",
+        },
+    )
+    assert res_hi.status_code == 200
+    body_hi = res_hi.json()
+    assert "technical setup" in body_hi["reply"].lower()
+    assert "within 1 week" in body_hi["reply"].lower()
+
+    # 3. Devanagari spoken digits in Marathi auto-capture lead into Google Sheets
+    res_mr_lead = client.post(
+        "/api/chat",
+        json={
+            "message": "माझा नंबर ९८७६५ ४३२१० आहे, मला मेडिकल साठी वेबसाइट हवी आहे",
+            "language": "mr",
+        },
+    )
+    assert res_mr_lead.status_code == 200
+    body_mr_lead = res_mr_lead.json()
+    assert body_mr_lead["lead_captured"] is True
+    assert body_mr_lead["lead_reference_id"].startswith("CHAT-")
+    assert "धन्यवाद" in body_mr_lead["reply"]
+    assert "within 1 week" in body_mr_lead["reply"].lower()
+    assert len(sheet_calls) == 1
+    assert sheet_calls[0]["source"] == "AI Chat"
+    assert sheet_calls[0]["mobile"] == "+91 98765 43210"
+
+    # 4. Spaced spoken English/Hinglish digits also capture mobile automatically
+    res_spaced = client.post(
+        "/api/chat",
+        json={
+            "message": "mera number 98 765 43211 hai callback chahiye",
+            "language": "hi",
+        },
+    )
+    assert res_spaced.status_code == 200
+    body_spaced = res_spaced.json()
+    assert body_spaced["lead_captured"] is True
+    assert "धन्यवाद" in body_spaced["reply"]
+    assert sheet_calls[1]["mobile"] == "+91 98765 43211"
+
+
+def test_chat_llm_receives_marathi_and_hindi_language_instructions(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    captured_system_prompts: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, content: str) -> None:
+            self._content = content
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {"choices": [{"message": {"content": self._content}}]}
+
+    async def fake_async_post(self: Any, url: str, **kwargs: Any) -> _FakeResp:
+        payload = kwargs.get("json") or {}
+        messages = payload.get("messages") or []
+        if messages:
+            captured_system_prompts.append(messages[0].get("content", ""))
+        return _FakeResp("नमस्कार! आम्ही तुमच्या दुकानासाठी वेबसाइट तयार करून देऊ.")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_async_post)
+
+    settings = Settings(
+        app_name="Test Multilingual LLM API",
+        data_dir=tmp_path / "data",
+        whatsapp_number="917420953494",
+        whatsapp_app_secret="",
+        gemini_api_key="sk-test-chat",
+        gemini_model="google/gemma-4-31b-it",
+        llm_base_url="https://aicredits.in/v1",
+        openai_api_key="",
+        smtp_host="",
+        smtp_user="",
+        smtp_password="",
+        notify_email="",
+    )
+    client = TestClient(create_app(settings_override=settings))
+
+    res_mr = client.post(
+        "/api/chat",
+        json={"message": "मला किराणा दुकानासाठी वेबसाइट हवी आहे", "language": "mr"},
+    )
+    assert res_mr.status_code == 200
+    assert "within 1 week" in res_mr.json()["reply"].lower()
+    assert "Marathi (मराठी)" in captured_system_prompts[0]
+
+    res_hi = client.post(
+        "/api/chat",
+        json={"message": "mujhe shop ke liye website chahiye", "language": "hi"},
+    )
+    assert res_hi.status_code == 200
+    assert "Hindi / Hinglish (हिन्दी)" in captured_system_prompts[1]

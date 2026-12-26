@@ -325,7 +325,10 @@ export async function submitUtrConfirmation(payload, contactConfig) {
 /**
  * Sends a visitor question to the FastAPI AI FAQ Assistant (`POST /api/chat`).
  */
-export async function sendChatMessage({ message, history = [] }, contactConfig) {
+export async function sendChatMessage(
+  { message, history = [], language = 'en' },
+  contactConfig,
+) {
   const endpoint = joinApiUrl(
     contactConfig?.apiBaseUrl,
     contactConfig?.chatEndpoint || '/api/chat',
@@ -340,6 +343,7 @@ export async function sendChatMessage({ message, history = [] }, contactConfig) 
     body: JSON.stringify({
       message,
       history: history.slice(-6),
+      language,
     }),
   });
 

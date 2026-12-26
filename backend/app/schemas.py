@@ -135,6 +135,7 @@ class ChatTurn(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=600)
     history: list[ChatTurn] = Field(default_factory=list, max_length=8)
+    language: Literal["en", "mr", "hi"] = "en"
 
     @field_validator("message", mode="before")
     @classmethod

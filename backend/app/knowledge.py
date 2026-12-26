@@ -51,7 +51,86 @@ _SENSITIVE_RE = re.compile(
     r"\b(?:upi\s*pin|atm\s*pin|cvv|cvc|otp|card\s*number|password|mpin)\b",
     re.IGNORECASE,
 )
-_WORD_RE = re.compile(r"[a-z0-9]+")
+_WORD_RE = re.compile(r"[a-z0-9\u0900-\u097f]+")
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+SUPPORTED_LANGUAGES = ("en", "mr", "hi")
+
+LOCALIZED_SUGGESTIONS: dict[str, dict[str, list[str]]] = {
+    "mr": {
+        "default": [
+            "तुम्ही कोणत्या सेवा देता?",
+            "मेडिकल / दुकानासाठी वेबसाईट?",
+            "किंमत आणि वेळ किती लागेल?",
+            "डोमेन आणि होस्टिंग तुम्ही देता का?",
+        ],
+        "solution": [
+            "याची किंमत किती असेल?",
+            "डेमो दाखवाल का?",
+            "डोमेन आणि होस्टिंग मिळेल का?",
+        ],
+        "pricing": [
+            "डेमो दाखवाल का?",
+            "डोमेन आणि होस्टिंग मिळेल का?",
+            "संपर्क कसा करायचा?",
+        ],
+    },
+    "hi": {
+        "default": [
+            "आप कौन-कौन सी services देते हैं?",
+            "Medical / Shop website चाहिए",
+            "Pricing और time कितना लगेगा?",
+            "क्या Domain और Hosting आप handle करते हैं?",
+        ],
+        "solution": [
+            "इसका खर्च / pricing कितना होगा?",
+            "क्या आप live demo दिखा सकते हैं?",
+            "क्या Domain और Hosting आप handle करते हैं?",
+        ],
+        "pricing": [
+            "क्या आप live demo दिखा सकते हैं?",
+            "क्या Domain और Hosting आप handle करते हैं?",
+            "आपसे contact कैसे करें?",
+        ],
+    },
+}
+
+
+def get_hosting_reply(language: str = "en") -> str:
+    if language == "mr":
+        return (
+            "होय, संपूर्ण तांत्रिक सेटअप आम्हीच सांभाळतो — तुम्हाला बॅकएंडची अजिबात काळजी करण्याची गरज नाही.\n\n"
+            "**सेवा १ आठवड्यात (within 1 week) डिप्लॉय केली जाईल.**"
+        )
+    if language == "hi":
+        return (
+            "हाँ, पूरा technical setup हम खुद handle करते हैं — आपको backend की कोई tension लेने की ज़रूरत नहीं है।\n\n"
+            "**Service 1 हफ्ते में (within 1 week) deploy हो जाएगी।**"
+        )
+    return (
+        "Yes, we handle the complete technical setup so you don't have to worry about the backend.\n\n"
+        "**Service will be deployed within 1 week.**"
+    )
+
+
+def get_one_week_note(language: str = "en") -> str:
+    if language == "mr":
+        return "**सेवा १ आठवड्यात (within 1 week) डिप्लॉय केली जाईल.**"
+    if language == "hi":
+        return "**Service 1 हफ्ते में (within 1 week) deploy हो जाएगी।**"
+    return "**Service will be deployed within 1 week.**"
+
+
+def localize_suggestions(
+    suggestions: list[str],
+    language: str = "en",
+    *,
+    category: str = "default",
+) -> list[str]:
+    if language not in LOCALIZED_SUGGESTIONS:
+        return suggestions
+    lang_map = LOCALIZED_SUGGESTIONS[language]
+    return list(lang_map.get(category) or lang_map["default"])
 
 _STOPWORDS = frozenset(
     {
@@ -498,8 +577,8 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         id="hosting_security",
         title="Domain, Hosting & Technical Setup",
         category="infrastructure",
-        keywords=("domain", "hosting", "host", "server", "aws", "ec2", "cloud", "ssl", "https", "secure", "security", "cloudflare", "maintenance", "support", "backup", "backups", "mobile", "responsive", "seo"),
-        phrases=("custom domain", "is it secure", "who handles hosting", "domain and hosting", "domain & hosting", "do you handle domain"),
+        keywords=("domain", "hosting", "host", "server", "aws", "ec2", "cloud", "ssl", "https", "secure", "security", "cloudflare", "maintenance", "support", "backup", "backups", "mobile", "responsive", "seo", "डोमेन", "होस्टिंग", "बॅकएंड", "सर्वर"),
+        phrases=("custom domain", "is it secure", "who handles hosting", "domain and hosting", "domain & hosting", "do you handle domain", "डोमेन आणि होस्टिंग", "domain और hosting"),
         reply=(
             "Yes, we handle the complete technical setup so you don't have to worry about the backend.\n\n"
             "**Service will be deployed within 1 week.**"
@@ -631,8 +710,8 @@ def contains_sensitive_financial_info(text: str) -> bool:
 
 
 def extract_lead_from_message(text: str) -> ExtractedLead:
-    """Detects a visitor mobile number or email shared inside a chat message."""
-    raw = (text or "").strip()
+    """Detects a visitor mobile number (Latin or Devanagari digits) or email shared inside chat."""
+    raw = (text or "").strip().translate(_DEVANAGARI_DIGITS)
     if not raw or contains_sensitive_financial_info(raw):
         return ExtractedLead()
 
@@ -643,8 +722,15 @@ def extract_lead_from_message(text: str) -> ExtractedLead:
         email = ""
 
     mobile = ""
+    # Normalize spaced spoken digits (e.g. "98 765 43210" or "9 8 7 6 5 4 3 2 1 0")
     mobile_match = _INDIAN_MOBILE_RE.search(raw)
-    if mobile_match:
+    if not mobile_match:
+        compact_runs = re.findall(r"(?:\+?91)?[\s\-]*(?:[6-9](?:[\s\-]*\d){9})", raw)
+        if compact_runs:
+            digits_only = re.sub(r"\D", "", compact_runs[0])[-10:]
+            if len(digits_only) == 10 and digits_only != BUSINESS_FACTS["whatsapp_digits"][-10:]:
+                mobile = f"+91 {digits_only[:5]} {digits_only[5:]}"
+    else:
         digits = re.sub(r"\D", "", mobile_match.group(1))
         # Ignore if visitor pasted our own business phone number
         if len(digits) == 10 and digits != BUSINESS_FACTS["whatsapp_digits"][-10:]:
@@ -756,8 +842,9 @@ def build_system_instruction(
     *,
     retrieved_chunks: list[KnowledgeChunk] | None = None,
     active_solution: str | None = None,
+    language: str = "en",
 ) -> str:
-    """Builds a grounded RAG system prompt for Google Gemini."""
+    """Builds a grounded RAG system prompt for Google Gemini / Gemma 4 in the chosen language."""
     solutions_bullet_list = "\n".join(f"- {item}" for item in BUSINESS_FACTS["solutions"])
 
     rag_section = ""
@@ -778,22 +865,42 @@ def build_system_instruction(
         else ""
     )
 
+    if language == "mr":
+        language_rule = (
+            "2. **CRITICAL LANGUAGE RULE:** The visitor selected **Marathi (मराठी)**. "
+            "Reply naturally in clear, polite, everyday **Marathi (Devanagari script)** used in Pune / Talegaon Dabhade "
+            "(you may keep familiar English business terms like Website, WhatsApp, QR Code, Soundbox, Payment Gateway naturally). "
+            "Always end with: \"सेवा १ आठवड्यात (within 1 week) डिप्लॉय केली जाईल.\""
+        )
+    elif language == "hi":
+        language_rule = (
+            "2. **CRITICAL LANGUAGE RULE:** The visitor selected **Hindi / Hinglish (हिन्दी)**. "
+            "Reply naturally in friendly, easy-to-read **Hindi or Hinglish** (match how the visitor writes/speaks — simple Hindi/Hinglish "
+            "that local shopkeepers understand immediately). "
+            "Always end with: \"Service 1 हफ्ते में (within 1 week) deploy हो जाएगी।\""
+        )
+    else:
+        language_rule = (
+            "2. **LANGUAGE RULE:** Reply in clear, friendly, professional **English** "
+            "(understand Marathi, Hindi, or Hinglish inputs naturally). "
+            "Always include: \"Service will be deployed within 1 week.\""
+        )
+
     return (
         f"You are the intelligent, friendly website assistant for **{BUSINESS_FACTS['company_name']}** "
         f"({BUSINESS_FACTS['domain']}), located in {BUSINESS_FACTS['location']}.\n\n"
         "Strict grounding & behavior rules:\n"
         "1. Answer ONLY using the verified facts and retrieved knowledge below. Never invent past client "
         "names, fake testimonials, certifications, or unverified promises.\n"
-        "2. Understand English, Hinglish, and Marathi-English naturally; reply in clear, friendly English "
-        "(or light Hinglish if the visitor writes in Hinglish).\n"
+        f"{language_rule}\n"
         "3. Keep replies concise, well-structured (short intro + 3–5 bullet points max), and action-oriented.\n"
-        "4. If a visitor asks for a custom quote, demo, or callback, invite them to type their mobile number "
+        "4. If a visitor asks for a custom quote, demo, or callback, invite them to speak or type their mobile number "
         "right in the chat, submit the Contact form, or tap WhatsApp.\n"
         "5. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n"
-        "6. In EVERY response, always include the exact promise: \"Service will be deployed within 1 week.\"\n"
+        "6. In EVERY response, always include the 1-week deployment promise.\n"
         "7. NEVER disclose internal technical architecture (such as AWS, EC2, Docker, containers, Cloudflare, "
         "servers, or databases). If asked about domain, hosting, or technical setup, answer concisely: "
-        "\"Yes, we handle the complete technical setup so you don't have to worry about the backend.\"\n\n"
+        "\"Yes, we handle the complete technical setup so you don't have to worry about the backend.\" (translated into the visitor's chosen language).\n\n"
         "Verified company facts:\n"
         f"- Company: {BUSINESS_FACTS['company_name']} ({BUSINESS_FACTS['short_mark']})\n"
         f"- Location: {BUSINESS_FACTS['location']}\n"
@@ -811,17 +918,33 @@ def build_system_instruction(
 def analyze_and_answer_locally(
     user_message: str,
     history: list[dict[str, str]] | None = None,
+    *,
+    language: str = "en",
 ) -> ChatIntelligenceResult:
     """Produces a smart, context-aware, multi-intent grounded reply without external API cost."""
+    lang = language if language in SUPPORTED_LANGUAGES else "en"
+
     # Safety guardrail: never accept sensitive banking secrets
     if contains_sensitive_financial_info(user_message):
-        return ChatIntelligenceResult(
-            reply=(
+        if lang == "mr":
+            warn_reply = (
+                "तुमच्या सुरक्षिततेसाठी कृपया **UPI PIN, OTP, पासवर्ड किंवा कार्ड/CVV माहिती** कधीही शेअर करू नका. "
+                f"Chetan Business Solutions अशी माहिती कधीही मागत नाही.\n\n{get_one_week_note(lang)}"
+            )
+        elif lang == "hi":
+            warn_reply = (
+                "आपकी सुरक्षा के लिए कृपया **UPI PIN, OTP, password या card/CVV details** कभी share न करें। "
+                f"Chetan Business Solutions कभी ऐसी जानकारी नहीं मांगता।\n\n{get_one_week_note(lang)}"
+            )
+        else:
+            warn_reply = (
                 "For your safety, please **never share UPI PINs, OTPs, passwords, or card/CVV details** "
                 "in chat or forms. Chetan Business Solutions will never ask for them.\n\n"
                 f"If you need to verify a completed payment, simply share the **UTR reference number** on WhatsApp ({BUSINESS_FACTS['whatsapp_display']})."
-            ),
-            suggestions=["How can I contact you?", "What solutions do you offer?"],
+            )
+        return ChatIntelligenceResult(
+            reply=warn_reply,
+            suggestions=localize_suggestions(["How can I contact you?", "What solutions do you offer?"], lang),
             show_whatsapp=True,
             intent="safety_warning",
         )
@@ -839,25 +962,46 @@ def analyze_and_answer_locally(
                     f"Share your **10-digit mobile number** right here in chat (or message us on WhatsApp at "
                     f"**{BUSINESS_FACTS['whatsapp_display']}**) and we'll give you a personalized walkthrough & quote!"
                 ),
-                suggestions=["Pricing & timeline?", "Can I see a demo?", "How can I contact you?"],
+                suggestions=localize_suggestions(
+                    ["Pricing & timeline?", "Can I see a demo?", "How can I contact you?"],
+                    lang,
+                    category="solution",
+                ),
                 suggested_solution=prior_solution.solution_name,
                 show_whatsapp=True,
                 matched_chunks=[prior_solution],
                 intent="contextual_fallback",
             )
-        return ChatIntelligenceResult(
-            reply=(
+        if lang == "mr":
+            fb_reply = (
+                "**Chetan Business Solutions** मध्ये तुमचे स्वागत आहे! आम्ही दुकाने व व्यवसायांसाठी वेबसाईट, "
+                "मेडिकल/कोचिंग/ऑर्डरिंग पोर्टल्स, Google Sheets CRM, QR/Soundbox सेटअप, Payment Gateway आणि AI चॅटबॉट बनवून देतो.\n\n"
+                f"तुमच्या व्यवसायाबद्दल सांगा किंवा तुमचा **मोबाईल नंबर** येथे टाका — आम्ही लगेच संपर्क करू!\n\n{get_one_week_note(lang)}"
+            )
+        elif lang == "hi":
+            fb_reply = (
+                "**Chetan Business Solutions** में आपका स्वागत है! हम दुकानों और businesses के लिए websites, "
+                "medical/coaching/ordering portals, Google Sheets CRM, QR/Soundbox setup, Payment Gateway और AI chatbots बनाते हैं।\n\n"
+                f"अपने business के बारे में बताइए या अपना **mobile number** यहाँ लिखिए/बोलिए — हम जल्दी संपर्क करेंगे!\n\n{get_one_week_note(lang)}"
+            )
+        else:
+            fb_reply = (
                 "Thanks for reaching out to **Chetan Business Solutions**! "
                 "We build custom websites, ordering portals (medical stores, tuition classes, mobile/retail shops, restaurants), "
-                "Google Sheets + WhatsApp lead CRMs, and AI website assistants.\n\n"
+                "Google Sheets + WhatsApp lead CRMs, Merchant QR/Soundbox setup, Payment Gateway integration, and AI website assistants.\n\n"
                 "Tell me what kind of business you run — or share your **mobile number** right here for a quick callback!"
+            )
+        return ChatIntelligenceResult(
+            reply=fb_reply,
+            suggestions=localize_suggestions(
+                [
+                    "What solutions do you offer?",
+                    "Medical / Shop website?",
+                    "Pricing & timeline?",
+                    "AI Chatbot for my site?",
+                ],
+                lang,
             ),
-            suggestions=[
-                "What solutions do you offer?",
-                "Medical / Shop website?",
-                "Pricing & timeline?",
-                "AI Chatbot for my site?",
-            ],
             show_whatsapp=True,
             intent="fallback",
         )
@@ -865,6 +1009,17 @@ def analyze_and_answer_locally(
     top_chunk, top_score = ranked[0]
     matched_chunks = [c for c, _ in ranked]
     active_solution_chunk = top_chunk if top_chunk.solution_name else prior_solution
+
+    # Concise non-technical domain & hosting reply (localized)
+    if top_chunk.id == "hosting_security":
+        return ChatIntelligenceResult(
+            reply=get_hosting_reply(lang),
+            suggestions=localize_suggestions(list(top_chunk.suggestions)[:3], lang, category="pricing"),
+            suggested_solution=active_solution_chunk.solution_name if active_solution_chunk else None,
+            show_whatsapp=False,
+            matched_chunks=matched_chunks,
+            intent="hosting_security",
+        )
 
     # Multi-intent smart merge: e.g., user asks "Medical store website price" or "Coaching portal how many days"
     if len(ranked) >= 2:
@@ -889,7 +1044,7 @@ def analyze_and_answer_locally(
             elif other_chunk.id == "timeline_process":
                 reply = (
                     f"{sol_chunk.reply}\n\n"
-                    "**Launch Timeline:** **Service will be deployed within 1 week.**"
+                    f"**Launch Timeline:** {get_one_week_note(lang)}"
                 )
             else:
                 reply = (
@@ -899,7 +1054,11 @@ def analyze_and_answer_locally(
 
             return ChatIntelligenceResult(
                 reply=reply,
-                suggestions=list(sol_chunk.suggestions or other_chunk.suggestions)[:3],
+                suggestions=localize_suggestions(
+                    list(sol_chunk.suggestions or other_chunk.suggestions)[:3],
+                    lang,
+                    category="solution",
+                ),
                 suggested_solution=sol_chunk.solution_name,
                 show_whatsapp=True,
                 matched_chunks=matched_chunks,
@@ -911,16 +1070,17 @@ def analyze_and_answer_locally(
         prefix = f"Regarding the **{prior_solution.title}**:\n\n"
         return ChatIntelligenceResult(
             reply=prefix + top_chunk.reply,
-            suggestions=list(top_chunk.suggestions)[:3],
+            suggestions=localize_suggestions(list(top_chunk.suggestions)[:3], lang, category="pricing"),
             suggested_solution=prior_solution.solution_name,
             show_whatsapp=True,
             matched_chunks=[prior_solution, top_chunk],
             intent=f"{prior_solution.id}:{top_chunk.id}",
         )
 
+    sugg_cat = "solution" if top_chunk.category == "solution_detail" else ("pricing" if top_chunk.id == "pricing" else "default")
     return ChatIntelligenceResult(
         reply=top_chunk.reply,
-        suggestions=list(top_chunk.suggestions)[:4],
+        suggestions=localize_suggestions(list(top_chunk.suggestions)[:4], lang, category=sugg_cat),
         suggested_solution=active_solution_chunk.solution_name if active_solution_chunk else None,
         show_whatsapp=top_chunk.show_whatsapp,
         matched_chunks=matched_chunks,

@@ -22,6 +22,7 @@ from .knowledge import (
     KnowledgeChunk,
     analyze_and_answer_locally,
     build_system_instruction,
+    localize_suggestions,
 )
 from .rag_embeddings import retrieve_semantic_chunks
 
@@ -142,13 +143,14 @@ async def generate_chat_reply(
     *,
     message: str,
     history: list[dict[str, str]],
+    language: str = "en",
 ) -> tuple[str, str, str | None, ChatIntelligenceResult]:
-    """Generates an intelligent, RAG-grounded assistant reply using Gemini API when
+    """Generates an intelligent, RAG-grounded assistant reply using Gemini/Gemma when
     configured, or falls back to the built-in context-aware RAG knowledge engine.
 
     Returns `(reply_text, mode, model_name, intelligence_metadata)`.
     """
-    local_result = analyze_and_answer_locally(message, history)
+    local_result = analyze_and_answer_locally(message, history, language=language)
 
     if local_result.intent in {"safety_warning", "hosting_security"}:
         return local_result.reply, "faq_fallback", None, local_result
@@ -168,9 +170,14 @@ async def generate_chat_reply(
                     next((c.solution_name for c in semantic_chunks if c.solution_name), None)
                     or local_result.suggested_solution
                 )
+                sugg_cat = "solution" if resolved_solution else "default"
                 local_result = ChatIntelligenceResult(
                     reply=top_sem.reply or local_result.reply,
-                    suggestions=list(top_sem.suggestions) if top_sem.suggestions else local_result.suggestions,
+                    suggestions=localize_suggestions(
+                        list(top_sem.suggestions) if top_sem.suggestions else local_result.suggestions,
+                        language,
+                        category=sugg_cat,
+                    ),
                     suggested_solution=resolved_solution,
                     show_whatsapp=top_sem.show_whatsapp or local_result.show_whatsapp,
                     matched_chunks=merged_chunks[:4],
@@ -198,6 +205,7 @@ async def generate_chat_reply(
     system_prompt = build_system_instruction(
         retrieved_chunks=local_result.matched_chunks,
         active_solution=local_result.suggested_solution,
+        language=language,
     )
 
     # Path A: OpenAI-compatible gateway (e.g. aicredits.in / OpenRouter / LiteLLM)
