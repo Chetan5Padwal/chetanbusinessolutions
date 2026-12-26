@@ -757,17 +757,18 @@ def test_chat_llm_receives_marathi_and_hindi_language_instructions(
     assert "Hindi / Hinglish (हिन्दी)" in captured_system_prompts[1]
 
     # Direct pricing/expenditure queries in Marathi, Hindi & English must NEVER disclose any price
-    for lang, query, expected_word in (
-        ("mr", "संपूर्ण सेटअपला किती खर्च येईल?", "कॉल"),
-        ("hi", "complete setup ka total price kya hai?", "कॉल"),
-        ("en", "What will be the expenditure for complete setup?", "meeting"),
+    for lang, query, expected_phrase in (
+        ("mr", "संपूर्ण सेटअपला किती खर्च येईल?", "माहिती देऊ शकत नाही"),
+        ("hi", "complete setup ka total price kya hai?", "जानकारी नहीं दे सकते"),
+        ("en", "What will be the expenditure for complete setup?", "cannot share pricing or setup cost details"),
     ):
         r = client.post("/api/chat", json={"message": query, "language": lang})
         assert r.status_code == 200
         reply = r.json()["reply"]
         assert "₹" not in reply
+        assert "जानकारी नहीं देते" not in reply
         for banned in ("10,000", "18,000", "25,000", "55,000", "90,000", "4,000"):
             assert banned not in reply
         assert "+91 74209 53494" in reply
-        assert expected_word in reply.lower()
+        assert expected_phrase in reply.lower()
         assert "within 1 week" in reply.lower()

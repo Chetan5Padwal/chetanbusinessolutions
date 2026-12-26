@@ -99,20 +99,20 @@ LOCALIZED_SUGGESTIONS: dict[str, dict[str, list[str]]] = {
 def get_pricing_reply(language: str = "en") -> str:
     if language == "mr":
         return (
-            "सेटअपची किंमत किंवा खर्चाबद्दल आम्ही चॅटमध्ये माहिती देत नाही. "
+            "तुमच्या गरजेची संपूर्ण माहिती घेतल्याशिवाय किंवा डील फायनल करण्यापूर्वी आम्ही सेटअपची किंमत किंवा खर्चाबद्दल माहिती देऊ शकत नाही. "
             f"कृपया आमच्याशी **{BUSINESS_FACTS['whatsapp_display']}** वर थेट कॉल करा किंवा एक छोटी मीटिंग ठरवा — "
             "किंवा तुमचा मोबाईल नंबर येथे शेअर करा, आम्ही तुम्हाला कॉल करू.\n\n"
             "**सेवा १ आठवड्यात (within 1 week) डिप्लॉय केली जाईल.**"
         )
     if language == "hi":
         return (
-            "Setup की कीमत या खर्च के बारे में हम chat में जानकारी नहीं देते। "
+            "आपकी पूरी जानकारी समझे बिना या डील फाइनल करने से पहले हम सेटअप की कीमत या खर्च के बारे में जानकारी नहीं दे सकते। "
             f"कृपया हमें **{BUSINESS_FACTS['whatsapp_display']}** पर सीधे कॉल करें या एक छोटी मीटिंग रखें — "
             "या अपना mobile number यहाँ शेयर करें, हम आपको कॉल कर लेंगे।\n\n"
             "**Service 1 हफ्ते में (within 1 week) deploy हो जाएगी।**"
         )
     return (
-        "We don't share pricing or setup expenditure details over chat. "
+        "We cannot share pricing or setup cost details before understanding your complete requirements or finalizing the deal. "
         f"Please call us directly on **{BUSINESS_FACTS['whatsapp_display']}** or schedule a quick meeting with us — "
         "or share your mobile number right here and we'll give you a call.\n\n"
         "**Service will be deployed within 1 week.**"
@@ -567,12 +567,12 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
             "किती खर्च", "किंमत किती", "कितना खर्च", "कितना खर्चा",
         ),
         reply=(
-            "We don't share pricing or setup expenditure details over chat. "
+            "We cannot share pricing or setup cost details before understanding your complete requirements or finalizing the deal. "
             f"Please call us directly on **{BUSINESS_FACTS['whatsapp_display']}** or schedule a quick meeting with us — "
             "or share your mobile number right here and we'll give you a call.\n\n"
             "**Service will be deployed within 1 week.**"
         ),
-        rag_summary="Do NOT discuss or estimate any pricing, cost, fee, or setup expenditure in chat. Always ask the visitor to call +91 74209 53494 or schedule a meeting.",
+        rag_summary="NEVER discuss or estimate any pricing, cost, fee, or setup expenditure in chat. Always politely say we cannot share pricing before understanding complete requirements or finalizing the deal, and ask the visitor to call +91 74209 53494 or schedule a meeting.",
         suggestions=(
             "How can I contact you?",
             "How many days to launch?",
@@ -933,7 +933,10 @@ def build_system_instruction(
         "\"Yes, we handle the complete technical setup so you don't have to worry about the backend.\" (translated into the visitor's chosen language).\n"
         "8. STRICT NO-PRICING RULE: NEVER mention, estimate, or discuss any price, cost, budget, fee, subscription rate, "
         "rupee amount (₹ / Rs), or complete setup expenditure in any reply — even if the visitor asks directly. "
-        "If asked about price, cost, or setup expenditure, simply say we don't share pricing over chat and ask them "
+        "If asked about price, cost, or setup expenditure, ALWAYS politely say that we cannot share pricing/cost details "
+        "before understanding their complete requirements or finalizing the deal — in Hindi use 'जानकारी नहीं दे सकते' "
+        "(never 'जानकारी नहीं देते'), in Marathi use 'माहिती देऊ शकत नाही', in English use 'We cannot share pricing or setup cost details "
+        "before understanding your complete requirements or finalizing the deal' — and ask them "
         f"to call {BUSINESS_FACTS['whatsapp_display']} or schedule a meeting (or leave their mobile number for a call).\n\n"
         "Verified company facts:\n"
         f"- Company: {BUSINESS_FACTS['company_name']} ({BUSINESS_FACTS['short_mark']})\n"
