@@ -199,6 +199,10 @@ async def generate_chat_reply(
                     intent=local_result.intent,
                 )
 
+    # Deterministic guardrails: never risk LLM disclosing internal hosting architecture or pricing
+    if local_result.intent == "pricing" or local_result.intent.endswith(":pricing"):
+        return local_result.reply, "faq_fallback", None, local_result
+
     if not settings.gemini_configured:
         return local_result.reply, "faq_fallback", None, local_result
 

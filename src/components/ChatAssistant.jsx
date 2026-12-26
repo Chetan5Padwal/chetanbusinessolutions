@@ -30,7 +30,7 @@ const LANGUAGE_CONFIGS = {
     shortLabel: 'मराठी',
     speechLang: 'mr-IN',
     greeting:
-      'नमस्कार! **Chetan Business Solutions** मध्ये तुमचे स्वागत आहे.\nतुम्ही येथे **🎤 बोलून** किंवा **टाईप करून** वेबसाईट, मेडिकल/दुकान ऑर्डरिंग पोर्टल, QR व Soundbox, Payment Gateway, AI चॅटबॉट किंवा किंमतीबद्दल विचारू शकता!',
+      'नमस्कार! **Chetan Business Solutions** मध्ये तुमचे स्वागत आहे.\nतुम्ही येथे **🎤 बोलून** किंवा **टाईप करून** वेबसाईट, मेडिकल/दुकान ऑर्डरिंग पोर्टल, QR व Soundbox, Payment Gateway किंवा AI चॅटबॉटबद्दल विचारू शकता!',
     placeholder: 'मराठीत टाईप करा किंवा 🎤 बोलून विचारा...',
     listeningLabel: 'ऐकत आहे... कृपया मराठीत बोला',
     thinkingLabel: 'उत्तर तयार करत आहे...',
@@ -40,7 +40,7 @@ const LANGUAGE_CONFIGS = {
     quickPrompts: [
       'तुम्ही कोणत्या सेवा देता?',
       'मेडिकल / दुकानासाठी वेबसाईट?',
-      'किंमत आणि वेळ किती लागेल?',
+      'सेवा किती दिवसांत सुरू होईल?',
       'डोमेन आणि होस्टिंग तुम्ही देता का?',
     ],
   },
@@ -51,7 +51,7 @@ const LANGUAGE_CONFIGS = {
     shortLabel: 'हिन्दी',
     speechLang: 'hi-IN',
     greeting:
-      'नमस्ते! **Chetan Business Solutions** में आपका स्वागत है।\nआप यहाँ **🎤 बोलकर** या **टाइप करके** website, medical/shop portal, QR व Soundbox, Payment Gateway, AI chatbot या pricing के बारे में पूछ सकते हैं!',
+      'नमस्ते! **Chetan Business Solutions** में आपका स्वागत है।\nआप यहाँ **🎤 बोलकर** या **टाइप करके** website, medical/shop portal, QR व Soundbox, Payment Gateway या AI chatbot के बारे में पूछ सकते हैं!',
     placeholder: 'Hindi/Hinglish में लिखें या 🎤 बोलें...',
     listeningLabel: 'सुन रहा हूँ... कृपया बोलिए',
     thinkingLabel: 'जवाब तैयार हो रहा है...',
@@ -61,7 +61,7 @@ const LANGUAGE_CONFIGS = {
     quickPrompts: [
       'आप कौन-कौन सी services देते हैं?',
       'Medical / Shop website चाहिए',
-      'Pricing और time कितना लगेगा?',
+      'कितने दिन में deploy होगा?',
       'क्या Domain और Hosting आप handle करते हैं?',
     ],
   },
@@ -72,7 +72,7 @@ const LANGUAGE_CONFIGS = {
     shortLabel: 'EN',
     speechLang: 'en-IN',
     greeting:
-      'Hello! Welcome to **Chetan Business Solutions**.\nYou can **🎤 speak** or **type** to ask about websites, medical/shop portals, QR & Soundbox, Payment Gateway, AI chatbots, pricing, or share your mobile number for a quick callback!',
+      'Hello! Welcome to **Chetan Business Solutions**.\nYou can **🎤 speak** or **type** to ask about websites, medical/shop portals, QR & Soundbox, Payment Gateway, AI chatbots, or share your mobile number for a quick callback!',
     placeholder: 'Type or tap 🎤 to speak...',
     listeningLabel: 'Listening... please speak',
     thinkingLabel: 'Thinking...',
@@ -82,7 +82,7 @@ const LANGUAGE_CONFIGS = {
     quickPrompts: [
       'What solutions do you offer?',
       'Medical / Shop website?',
-      'Pricing & timeline?',
+      'How many days to launch?',
       'Do you handle domain & hosting?',
     ],
   },

@@ -61,39 +61,62 @@ LOCALIZED_SUGGESTIONS: dict[str, dict[str, list[str]]] = {
         "default": [
             "तुम्ही कोणत्या सेवा देता?",
             "मेडिकल / दुकानासाठी वेबसाईट?",
-            "किंमत आणि वेळ किती लागेल?",
+            "सेवा किती दिवसांत सुरू होईल?",
             "डोमेन आणि होस्टिंग तुम्ही देता का?",
         ],
         "solution": [
-            "याची किंमत किती असेल?",
             "डेमो दाखवाल का?",
-            "डोमेन आणि होस्टिंग मिळेल का?",
+            "सेवा किती दिवसांत सुरू होईल?",
+            "कॉल किंवा मीटिंग कशी ठरवायची?",
         ],
         "pricing": [
+            "कॉल किंवा मीटिंग कशी ठरवायची?",
             "डेमो दाखवाल का?",
-            "डोमेन आणि होस्टिंग मिळेल का?",
-            "संपर्क कसा करायचा?",
+            "तुम्ही कोणत्या सेवा देता?",
         ],
     },
     "hi": {
         "default": [
             "आप कौन-कौन सी services देते हैं?",
             "Medical / Shop website चाहिए",
-            "Pricing और time कितना लगेगा?",
+            "कितने दिन में deploy होगा?",
             "क्या Domain और Hosting आप handle करते हैं?",
         ],
         "solution": [
-            "इसका खर्च / pricing कितना होगा?",
             "क्या आप live demo दिखा सकते हैं?",
-            "क्या Domain और Hosting आप handle करते हैं?",
+            "कितने दिन में deploy होगा?",
+            "Call या meeting कैसे book करें?",
         ],
         "pricing": [
+            "Call या meeting कैसे book करें?",
             "क्या आप live demo दिखा सकते हैं?",
-            "क्या Domain और Hosting आप handle करते हैं?",
-            "आपसे contact कैसे करें?",
+            "आप कौन-कौन सी services देते हैं?",
         ],
     },
 }
+
+
+def get_pricing_reply(language: str = "en") -> str:
+    if language == "mr":
+        return (
+            "सेटअपची किंमत किंवा खर्चाबद्दल आम्ही चॅटमध्ये माहिती देत नाही. "
+            f"कृपया आमच्याशी **{BUSINESS_FACTS['whatsapp_display']}** वर थेट कॉल करा किंवा एक छोटी मीटिंग ठरवा — "
+            "किंवा तुमचा मोबाईल नंबर येथे शेअर करा, आम्ही तुम्हाला कॉल करू.\n\n"
+            "**सेवा १ आठवड्यात (within 1 week) डिप्लॉय केली जाईल.**"
+        )
+    if language == "hi":
+        return (
+            "Setup की कीमत या खर्च के बारे में हम chat में जानकारी नहीं देते। "
+            f"कृपया हमें **{BUSINESS_FACTS['whatsapp_display']}** पर सीधे कॉल करें या एक छोटी मीटिंग रखें — "
+            "या अपना mobile number यहाँ शेयर करें, हम आपको कॉल कर लेंगे।\n\n"
+            "**Service 1 हफ्ते में (within 1 week) deploy हो जाएगी।**"
+        )
+    return (
+        "We don't share pricing or setup expenditure details over chat. "
+        f"Please call us directly on **{BUSINESS_FACTS['whatsapp_display']}** or schedule a quick meeting with us — "
+        "or share your mobile number right here and we'll give you a call.\n\n"
+        "**Service will be deployed within 1 week.**"
+    )
 
 
 def get_hosting_reply(language: str = "en") -> str:
@@ -191,14 +214,14 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         reply=(
             "Hello! Welcome to **Chetan Business Solutions** (Talegaon Dabhade, Pune). "
             "I can help you explore our websites, digital ordering portals, Google Sheets CRM automation, "
-            "AI assistants, indicative pricing, or book a quick demo.\n\n"
+            "AI assistants, or book a quick call / demo.\n\n"
             "What type of business are you looking to build for?"
         ),
         rag_summary="Chetan Business Solutions (CBS) is based in Talegaon Dabhade, Maharashtra, building websites, custom portals, workflow automation, and AI assistants for shops and SMEs.",
         suggestions=(
             "What solutions do you offer?",
             "Medical / Shop website?",
-            "Pricing & timeline?",
+            "How many days to launch?",
             "AI Chatbot for my site?",
         ),
     ),
@@ -239,7 +262,7 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         suggestions=(
             "Medical store website",
             "Coaching / Tuition portal",
-            "Pricing & timeline?",
+            "How many days to launch?",
             "AI Chatbot with RAG",
         ),
     ),
@@ -258,13 +281,13 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
             "• Instant WhatsApp & email order alerts to your store\n"
             "• Simple admin panel to manage products, stock & order status\n"
             "• Custom domain with HTTPS & mobile-first design\n\n"
-            "Would you like a live demo or quote? Share your mobile number right here or click **Enquire for This Solution** below!"
+            "Would you like a live demo or quick call? Share your mobile number right here or click **Enquire for This Solution** below!"
         ),
         rag_summary="Medical Store Digital Ordering Website includes medicine catalog, prescription upload, WhatsApp/email order alerts, admin dashboard, and mobile-first HTTPS deployment.",
         suggestions=(
-            "How much does a medical site cost?",
             "How many days to launch?",
             "Can I see a demo?",
+            "How can I contact you?",
         ),
         show_whatsapp=True,
     ),
@@ -282,12 +305,12 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
             "• Student/parent admission & free demo-class booking form\n"
             "• Auto-updating Google Sheet CRM + instant WhatsApp follow-up link for every enquiry\n"
             "• Downloadable brochures, syllabus PDFs & fee structure notices\n\n"
-            "Share your institute name or mobile number and we'll send tailored ideas & pricing!"
+            "Share your institute name or mobile number and we'll schedule a quick call & demo!"
         ),
         rag_summary="Coaching Class Management Portal includes batch schedules, topper showcase, demo booking, brochure/syllabus downloads, and Google Sheet + WhatsApp enquiry tracking.",
         suggestions=(
-            "Coaching portal pricing?",
             "How many days to launch?",
+            "Can I see a demo?",
             "Can we add an AI enquiry bot?",
         ),
         show_whatsapp=True,
@@ -310,8 +333,8 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Restaurant QR Menu and Ordering System offers scannable mobile digital menus, instant price updates, and direct zero-commission WhatsApp/web orders.",
         suggestions=(
-            "Restaurant QR menu cost?",
             "How many days to launch?",
+            "Can I see a demo?",
             "How can I contact you?",
         ),
         show_whatsapp=True,
@@ -334,9 +357,9 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Small Business CRM and Lead Management automates website lead capture into Google Sheets with KPI dashboards, Gmail alerts, and 1-click WhatsApp follow-ups.",
         suggestions=(
-            "CRM & Sheets pricing?",
             "Does WhatsApp auto-reply work?",
             "How does the process work?",
+            "How can I contact you?",
         ),
         show_whatsapp=True,
     ),
@@ -357,7 +380,7 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Real Estate Enquiry and Site-Visit CRM showcases properties/brochures, captures site-visit bookings, and logs leads to Google Sheets + WhatsApp.",
         suggestions=(
-            "Pricing & timeline?",
+            "How many days to launch?",
             "Can we add an AI enquiry bot?",
             "How can I contact you?",
         ),
@@ -380,7 +403,7 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Hotel and Resort Booking Enquiry Website showcases rooms/amenities and captures direct booking enquiries via web form and WhatsApp without OTA commissions.",
         suggestions=(
-            "Pricing & timeline?",
+            "How many days to launch?",
             "How does the process work?",
             "How can I contact you?",
         ),
@@ -404,9 +427,9 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Distributor and Retailer Ordering Portal & local E-Commerce websites include searchable catalogs, cart/WhatsApp ordering, admin panel, and mobile-friendly setup on your own domain.",
         suggestions=(
-            "E-commerce portal pricing?",
             "How many days to launch?",
             "Can I see a demo?",
+            "How can I contact you?",
         ),
         show_whatsapp=True,
     ),
@@ -427,7 +450,7 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Service Appointment and Job Tracking System handles appointment slots, job/repair status tracking, and customer WhatsApp/email alerts.",
         suggestions=(
-            "Pricing & timeline?",
+            "How many days to launch?",
             "How does the process work?",
             "How can I contact you?",
         ),
@@ -450,8 +473,8 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Customer Document Self-Service Portal provides secure login-protected access for clients to download invoices, reports, and PDFs 24/7.",
         suggestions=(
-            "Pricing & timeline?",
-            "How secure is it?",
+            "How many days to launch?",
+            "Do you handle domain & hosting?",
             "How can I contact you?",
         ),
         show_whatsapp=True,
@@ -472,9 +495,9 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="AI FAQ and Knowledge-Base Assistant is available without RAG (FAQ/prompt bot) or with RAG (trained on company PDFs, policies, brochures) with automated lead extraction.",
         suggestions=(
-            "AI Chatbot pricing?",
             "How does RAG work?",
             "How many days to launch?",
+            "How can I contact you?",
         ),
         show_whatsapp=True,
     ),
@@ -516,37 +539,44 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
             "• Secure server-side payment signature & webhook verification (prevents fake payment confirmations)\n"
             "• Automatic order status updates, customer receipts & settlement tracking\n"
             "• Complete test-mode (sandbox) and live production verification\n\n"
-            "Tell us which website or platform you want to integrate and share your mobile number for a quick quote!"
+            "Tell us which website or platform you want to integrate and share your mobile number for a quick call!"
         ),
         rag_summary="Payment Gateway Integration integrates Razorpay, Cashfree, PayU, or PhonePe PG into websites/portals with secure server-side webhook verification, UPI/Card/NetBanking checkout, and automated receipts.",
         suggestions=(
-            "Gateway integration pricing?",
             "How many days to launch?",
+            "Can I see a demo?",
             "How can I contact you?",
         ),
         show_whatsapp=True,
     ),
-    # --- Pricing & Budget (English + Hinglish + Marathi) ---
+    # --- Pricing & Budget (No prices in chat — invite to call or meet) ---
     KnowledgeChunk(
         id="pricing",
-        title="Pricing, Packages & Subscriptions",
+        title="Pricing & Setup Expenditure Enquiries",
         category="pricing",
-        keywords=("price", "pricing", "cost", "costs", "charge", "charges", "quote", "budget", "fee", "fees", "rate", "rates", "package", "packages", "plan", "plans", "subscription", "amc", "monthly", "yearly", "kitna", "kharcha", "kharch", "kiti", "rupees", "rs", "inr"),
-        phrases=("how much", "kitna kharcha", "kiti kharch", "what is the cost", "starting price", "monthly charges", "price list"),
-        reply=(
-            "Our pricing is transparent and tailored to small & medium businesses (much more affordable than big city agencies):\n"
-            "• **Starter Business Website** (responsive + enquiry form + Google Sheet CRM + Gmail/WhatsApp): starts around **₹10,000 – ₹25,000**\n"
-            "• **Shop Ordering / Medical / Tuition / E-Commerce Portal:** typically **₹18,000 – ₹55,000** depending on features\n"
-            "• **Google Sheets & CRM Automation (Standalone):** **₹4,000 – ₹15,000**\n"
-            "• **AI Website Assistant:** **₹10,000 – ₹25,000** (FAQ) or **₹25,000 – ₹90,000** (Custom RAG)\n"
-            "• **Optional Hosting & Support Plan:** flexible monthly/annual plans\n\n"
-            "Exact quotes depend on your requirements — share your **mobile number** here or message us on WhatsApp for a free custom estimate!"
+        keywords=(
+            "price", "pricing", "cost", "costs", "charge", "charges", "quote", "quotation",
+            "estimate", "budget", "expenditure", "expense", "expenses", "fee", "fees", "rate",
+            "rates", "package", "packages", "plan", "plans", "subscription", "amc", "monthly",
+            "yearly", "kitna", "kharcha", "kharch", "kiti", "rupees", "rs", "inr", "paise",
+            "किंमत", "खर्च", "किती", "पैसे", "बजेट", "फी", "कीमत", "खर्चा", "कितना", "रुपये",
         ),
-        rag_summary="Indicative pricing: Starter Business Website ₹10k-₹25k; Ordering/Medical/Tuition/E-Commerce Portal ₹18k-₹55k; Google Sheets CRM ₹4k-₹15k; AI Assistant ₹10k-₹25k (FAQ) or ₹25k-₹90k (RAG); optional monthly/annual hosting & AMC.",
+        phrases=(
+            "how much", "kitna kharcha", "kiti kharch", "what is the cost", "starting price",
+            "monthly charges", "price list", "total expenditure", "complete setup",
+            "किती खर्च", "किंमत किती", "कितना खर्च", "कितना खर्चा",
+        ),
+        reply=(
+            "We don't share pricing or setup expenditure details over chat. "
+            f"Please call us directly on **{BUSINESS_FACTS['whatsapp_display']}** or schedule a quick meeting with us — "
+            "or share your mobile number right here and we'll give you a call.\n\n"
+            "**Service will be deployed within 1 week.**"
+        ),
+        rag_summary="Do NOT discuss or estimate any pricing, cost, fee, or setup expenditure in chat. Always ask the visitor to call +91 74209 53494 or schedule a meeting.",
         suggestions=(
-            "How many days to launch?",
-            "What is included in hosting?",
             "How can I contact you?",
+            "How many days to launch?",
+            "Can I see a demo?",
         ),
         show_whatsapp=True,
     ),
@@ -559,15 +589,15 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         phrases=("how long", "how many days", "how does it work", "how to start", "delivery time", "kaise kaam karta", "when can it go live"),
         reply=(
             "Here is our simple **3-step launch process**:\n"
-            "1. **Understand & Scope (Day 1):** Quick WhatsApp/call to finalize your pages, features & exact quote.\n"
+            "1. **Understand & Scope (Day 1):** Quick call or meeting to finalize your pages and features.\n"
             "2. **Design & Build:** Fast, clean implementation tailored to your business with live preview.\n"
-            "3. **Live Launch & Handover:** Deployed on your custom domain with HTTPS, mobile optimization, and full walkthrough.\n\n"
+            "3. **Live Launch & Handover:** Deployed on your custom domain with mobile optimization and full walkthrough.\n\n"
             "**Service will be deployed within 1 week.** Ready to kick off? Share your mobile number right here or submit the Contact form!"
         ),
-        rag_summary="Process: 1) Requirement & quote, 2) Fast design & build, 3) Live domain deployment with HTTPS & training. Service will be deployed within 1 week.",
+        rag_summary="Process: 1) Quick call/meeting to finalize scope, 2) Fast design & build, 3) Live domain deployment & walkthrough. Service will be deployed within 1 week.",
         suggestions=(
-            "Pricing & timeline?",
             "Do you handle domain & hosting?",
+            "Can I see a demo?",
             "How can I contact you?",
         ),
         show_whatsapp=True,
@@ -585,7 +615,7 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         rag_summary="Yes, we handle the complete technical setup so you don't have to worry about the backend. Do not disclose internal server/cloud/Docker/Cloudflare details.",
         suggestions=(
-            "Pricing & timeline?",
+            "How many days to launch?",
             "What solutions do you offer?",
             "How can I contact you?",
         ),
@@ -600,14 +630,14 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         reply=(
             "We build practical **WhatsApp & Email automations** right into your website:\n"
             "• Instant **Gmail alerts** when any customer submits an enquiry, with a 1-click green **Send WhatsApp Greeting** button\n"
-            "• Automatic **customer confirmation emails** (₹0 via Gmail SMTP)\n"
+            "• Automatic **customer confirmation emails** via Gmail\n"
             "• **Google Sheet lead sync** with a clickable `Send Greeting` link per customer\n"
             "• Optional **Meta WhatsApp Cloud API** integration for 100% hands-free automated WhatsApp replies\n\n"
             "Want this set up for your business?"
         ),
-        rag_summary="WhatsApp and Email automation includes instant owner Gmail alerts with 1-click WhatsApp greeting buttons, free customer confirmation emails, Google Sheet sync, and optional Meta WhatsApp Cloud API.",
+        rag_summary="WhatsApp and Email automation includes instant owner Gmail alerts with 1-click WhatsApp greeting buttons, automatic customer confirmation emails, Google Sheet sync, and optional Meta WhatsApp Cloud API.",
         suggestions=(
-            "CRM & Sheets pricing?",
+            "How many days to launch?",
             "What solutions do you offer?",
             "How can I contact you?",
         ),
@@ -629,7 +659,7 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         suggestions=(
             "Medical store website",
             "Coaching / Tuition portal",
-            "Pricing & timeline?",
+            "How many days to launch?",
         ),
         show_whatsapp=True,
     ),
@@ -676,7 +706,7 @@ KNOWLEDGE_CHUNKS: tuple[KnowledgeChunk, ...] = (
         ),
         suggestions=(
             "What solutions do you offer?",
-            "Pricing & timeline?",
+            "How many days to launch?",
             "Can I see a demo?",
         ),
         show_whatsapp=True,
@@ -894,20 +924,22 @@ def build_system_instruction(
         "names, fake testimonials, certifications, or unverified promises.\n"
         f"{language_rule}\n"
         "3. Keep replies concise, well-structured (short intro + 3–5 bullet points max), and action-oriented.\n"
-        "4. If a visitor asks for a custom quote, demo, or callback, invite them to speak or type their mobile number "
-        "right in the chat, submit the Contact form, or tap WhatsApp.\n"
+        "4. If a visitor asks for a demo, meeting, or callback, invite them to speak or type their mobile number "
+        "right in the chat, call us directly, submit the Contact form, or tap WhatsApp.\n"
         "5. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n"
         "6. In EVERY response, always include the 1-week deployment promise.\n"
         "7. NEVER disclose internal technical architecture (such as AWS, EC2, Docker, containers, Cloudflare, "
         "servers, or databases). If asked about domain, hosting, or technical setup, answer concisely: "
-        "\"Yes, we handle the complete technical setup so you don't have to worry about the backend.\" (translated into the visitor's chosen language).\n\n"
+        "\"Yes, we handle the complete technical setup so you don't have to worry about the backend.\" (translated into the visitor's chosen language).\n"
+        "8. STRICT NO-PRICING RULE: NEVER mention, estimate, or discuss any price, cost, budget, fee, subscription rate, "
+        "rupee amount (₹ / Rs), or complete setup expenditure in any reply — even if the visitor asks directly. "
+        "If asked about price, cost, or setup expenditure, simply say we don't share pricing over chat and ask them "
+        f"to call {BUSINESS_FACTS['whatsapp_display']} or schedule a meeting (or leave their mobile number for a call).\n\n"
         "Verified company facts:\n"
         f"- Company: {BUSINESS_FACTS['company_name']} ({BUSINESS_FACTS['short_mark']})\n"
         f"- Location: {BUSINESS_FACTS['location']}\n"
         f"- Solutions offered:\n{solutions_bullet_list}\n"
         "- Deployment timeline: Service will be deployed within 1 week.\n"
-        "- Indicative starting ranges: Starter Business Website ₹10,000–₹25,000; Shop/Medical/Tuition/E-Commerce Portal ₹18,000–₹55,000; "
-        "Google Sheets CRM ₹4,000–₹15,000; AI Assistant ₹10,000–₹25,000 (FAQ) or ₹25,000–₹90,000 (RAG). Exact quote depends on scope.\n"
         f"- Existing client payments: UPI ({BUSINESS_FACTS['upi_id']}, Payee: {BUSINESS_FACTS['upi_payee']}) with manual UTR verification via WhatsApp.\n"
         f"- Contact: Phone / WhatsApp {BUSINESS_FACTS['whatsapp_display']}, Email {BUSINESS_FACTS['email']}, Website {BUSINESS_FACTS['domain']}."
         f"{context_hint}"
@@ -957,13 +989,13 @@ def analyze_and_answer_locally(
         if prior_solution:
             return ChatIntelligenceResult(
                 reply=(
-                    f"For the **{prior_solution.title}**, we customize the layout, features, and pricing "
+                    f"For the **{prior_solution.title}**, we customize the layout and features "
                     "to match your exact business workflow.\n\n"
-                    f"Share your **10-digit mobile number** right here in chat (or message us on WhatsApp at "
-                    f"**{BUSINESS_FACTS['whatsapp_display']}**) and we'll give you a personalized walkthrough & quote!"
+                    f"Share your **10-digit mobile number** right here in chat, call us on "
+                    f"**{BUSINESS_FACTS['whatsapp_display']}**, or message us on WhatsApp to schedule a quick meeting!"
                 ),
                 suggestions=localize_suggestions(
-                    ["Pricing & timeline?", "Can I see a demo?", "How can I contact you?"],
+                    ["How many days to launch?", "Can I see a demo?", "How can I contact you?"],
                     lang,
                     category="solution",
                 ),
@@ -997,7 +1029,7 @@ def analyze_and_answer_locally(
                 [
                     "What solutions do you offer?",
                     "Medical / Shop website?",
-                    "Pricing & timeline?",
+                    "How many days to launch?",
                     "AI Chatbot for my site?",
                 ],
                 lang,
@@ -1021,6 +1053,17 @@ def analyze_and_answer_locally(
             intent="hosting_security",
         )
 
+    # Strict no-pricing policy: never quote prices/expenditure — always invite to call or meet
+    if top_chunk.id == "pricing":
+        return ChatIntelligenceResult(
+            reply=get_pricing_reply(lang),
+            suggestions=localize_suggestions(list(top_chunk.suggestions)[:3], lang, category="pricing"),
+            suggested_solution=active_solution_chunk.solution_name if active_solution_chunk else None,
+            show_whatsapp=True,
+            matched_chunks=matched_chunks,
+            intent=f"{prior_solution.id}:pricing" if prior_solution else "pricing",
+        )
+
     # Multi-intent smart merge: e.g., user asks "Medical store website price" or "Coaching portal how many days"
     if len(ranked) >= 2:
         second_chunk, second_score = ranked[1]
@@ -1034,13 +1077,7 @@ def analyze_and_answer_locally(
             other_chunk = second_chunk if sol_chunk is top_chunk else top_chunk
 
             if other_chunk.id == "pricing":
-                reply = (
-                    f"{sol_chunk.reply}\n\n"
-                    "**Indicative Pricing:**\n"
-                    "• Starter Business Website: **₹10,000 – ₹25,000**\n"
-                    "• Custom Ordering / Portal Setup: **₹18,000 – ₹55,000** (exact quote depends on features)\n"
-                    "• Optional monthly/annual hosting & support plans available."
-                )
+                reply = f"{sol_chunk.reply}\n\n{get_pricing_reply(lang)}"
             elif other_chunk.id == "timeline_process":
                 reply = (
                     f"{sol_chunk.reply}\n\n"
@@ -1065,8 +1102,8 @@ def analyze_and_answer_locally(
                 intent=f"{sol_chunk.id}+{other_chunk.id}",
             )
 
-    # Contextual follow-up: user asks "how much?" / "how long?" / "demo?" right after discussing a specific solution
-    if top_chunk.id in {"pricing", "timeline_process", "demo_request"} and prior_solution:
+    # Contextual follow-up: user asks "how long?" / "demo?" right after discussing a specific solution
+    if top_chunk.id in {"timeline_process", "demo_request"} and prior_solution:
         prefix = f"Regarding the **{prior_solution.title}**:\n\n"
         return ChatIntelligenceResult(
             reply=prefix + top_chunk.reply,

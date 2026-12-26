@@ -415,7 +415,7 @@ def test_chat_intelligent_typo_tolerance_context_memory_and_hinglish(tmp_path: P
     assert len(body1["suggestions"]) >= 2
     assert body1["whatsapp_url"].startswith("https://wa.me/917420953494?text=")
 
-    # 2. Multi-turn context memory: follow-up pricing remembers Medical Store
+    # 2. Multi-turn context memory: follow-up pricing asks to call/meet with ZERO rupee figures
     res2 = client.post(
         "/api/chat",
         json={
@@ -428,8 +428,10 @@ def test_chat_intelligent_typo_tolerance_context_memory_and_hinglish(tmp_path: P
     )
     assert res2.status_code == 200
     body2 = res2.json()
-    assert "Medical Store" in body2["reply"]
-    assert "₹" in body2["reply"]
+    assert "₹" not in body2["reply"]
+    assert "call" in body2["reply"].lower()
+    assert "meeting" in body2["reply"].lower()
+    assert "+91 74209 53494" in body2["reply"]
     assert body2["suggested_solution"] == "Medical Store Digital Ordering Website"
 
     # 3. Sensitive data safety guardrail
@@ -744,6 +746,8 @@ def test_chat_llm_receives_marathi_and_hindi_language_instructions(
     assert res_mr.status_code == 200
     assert "within 1 week" in res_mr.json()["reply"].lower()
     assert "Marathi (मराठी)" in captured_system_prompts[0]
+    assert "STRICT NO-PRICING RULE" in captured_system_prompts[0]
+    assert "₹10,000" not in captured_system_prompts[0]
 
     res_hi = client.post(
         "/api/chat",
@@ -751,3 +755,19 @@ def test_chat_llm_receives_marathi_and_hindi_language_instructions(
     )
     assert res_hi.status_code == 200
     assert "Hindi / Hinglish (हिन्दी)" in captured_system_prompts[1]
+
+    # Direct pricing/expenditure queries in Marathi, Hindi & English must NEVER disclose any price
+    for lang, query, expected_word in (
+        ("mr", "संपूर्ण सेटअपला किती खर्च येईल?", "कॉल"),
+        ("hi", "complete setup ka total price kya hai?", "कॉल"),
+        ("en", "What will be the expenditure for complete setup?", "meeting"),
+    ):
+        r = client.post("/api/chat", json={"message": query, "language": lang})
+        assert r.status_code == 200
+        reply = r.json()["reply"]
+        assert "₹" not in reply
+        for banned in ("10,000", "18,000", "25,000", "55,000", "90,000", "4,000"):
+            assert banned not in reply
+        assert "+91 74209 53494" in reply
+        assert expected_word in reply.lower()
+        assert "within 1 week" in reply.lower()
