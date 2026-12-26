@@ -158,7 +158,17 @@ async def generate_chat_reply(
     # Hybrid Vector RAG: merge semantic OpenAI embeddings retrieval with local keyword matches
     merged_chunks: list[KnowledgeChunk] = list(local_result.matched_chunks)
     if settings.embeddings_configured:
-        semantic_hits = await retrieve_semantic_chunks(settings, message, top_k=3)
+        # Enrich short follow-up queries with the previous user turn so RAG keeps business context
+        rag_query = message
+        if history and len(message.strip()) < 90:
+            last_user_turn = next(
+                (str(t.get("content", "")).strip() for t in reversed(history[-6:]) if t.get("role") == "user"),
+                "",
+            )
+            if last_user_turn and last_user_turn.lower() != message.strip().lower():
+                rag_query = f"{last_user_turn} {message}"
+
+        semantic_hits = await retrieve_semantic_chunks(settings, rag_query, top_k=3)
         if semantic_hits:
             seen_ids = {chunk.id for chunk in merged_chunks}
             semantic_chunks = [chunk for chunk, _ in semantic_hits]
@@ -177,6 +187,7 @@ async def generate_chat_reply(
                         list(top_sem.suggestions) if top_sem.suggestions else local_result.suggestions,
                         language,
                         category=sugg_cat,
+                        chunk_id=top_sem.id,
                     ),
                     suggested_solution=resolved_solution,
                     show_whatsapp=top_sem.show_whatsapp or local_result.show_whatsapp,
@@ -206,18 +217,21 @@ async def generate_chat_reply(
     if not settings.gemini_configured:
         return local_result.reply, "faq_fallback", None, local_result
 
+    has_prior_assistant = any(turn.get("role") == "assistant" for turn in history)
     system_prompt = build_system_instruction(
         retrieved_chunks=local_result.matched_chunks,
         active_solution=local_result.suggested_solution,
         language=language,
+        is_followup=has_prior_assistant,
     )
+    max_tokens_budget = 850 if language in {"mr", "hi"} else 620
 
     # Path A: OpenAI-compatible gateway (e.g. aicredits.in / OpenRouter / LiteLLM)
     if settings.llm_base_url:
         oai_messages: list[dict[str, str]] = [
             {"role": "system", "content": system_prompt}
         ]
-        for turn in history[-6:]:
+        for turn in history[-10:]:
             role = "assistant" if turn.get("role") == "assistant" else "user"
             content = str(turn.get("content", "")).strip()
             if content:
@@ -228,8 +242,8 @@ async def generate_chat_reply(
         oai_payload = {
             "model": settings.gemini_model,
             "messages": oai_messages,
-            "temperature": 0.3,
-            "max_tokens": 480,
+            "temperature": 0.4,
+            "max_tokens": max_tokens_budget,
         }
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:

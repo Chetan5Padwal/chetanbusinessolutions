@@ -66,31 +66,81 @@ LOCALIZED_SUGGESTIONS: dict[str, dict[str, list[str]]] = {
         ],
         "solution": [
             "डेमो दाखवाल का?",
-            "सेवा किती दिवसांत सुरू होईल?",
-            "कॉल किंवा मीटिंग कशी ठरवायची?",
+            "ऑनलाईन पेमेंट जोडता येईल का?",
+            "कॉल किंवा मीटिंग ठरवायची आहे",
+        ],
+        "solution_medical": [
+            "प्रिस्क्रिप्शन अपलोड कसे काम करते?",
+            "ऑनलाईन पेमेंट जोडता येईल का?",
+            "डेमो दाखवाल का?",
+        ],
+        "solution_coaching": [
+            "स्टुडंट ॲडमिशन फॉर्म मिळेल का?",
+            "गुगल शीटमध्ये चौकशी सेव्ह होईल का?",
+            "डेमो दाखवाल का?",
+        ],
+        "solution_restaurant": [
+            "मेनू आणि दर स्वतः बदलता येतील का?",
+            "व्हॉट्सॲपवर थेट ऑर्डर येईल का?",
+            "डेमो दाखवाल का?",
+        ],
+        "solution_crm_sheets": [
+            "व्हॉट्सॲप ग्रीटिंग कसे काम करते?",
+            "ईमेल अलर्ट पण मिळतो का?",
+            "कॉल किंवा मीटिंग ठरवायची आहे",
+        ],
+        "solution_merchant_onboarding": [
+            "बँक सेटलमेंट कसे होते?",
+            "पेमेंट गेटवे पण जोडता का?",
+            "कॉल किंवा मीटिंग ठरवायची आहे",
+        ],
+        "solution_gateway_integration": [
+            "कोणते पेमेंट गेटवे जोडता येतात?",
+            "यूपीआय आणि कार्ड दोन्ही चालतील का?",
+            "कॉल किंवा मीटिंग ठरवायची आहे",
+        ],
+        "solution_ai_chatbot": [
+            "आमच्या व्यवसायाची माहिती चॅटबॉटला कशी द्यायची?",
+            "ग्राहकाचा मोबाईल नंबर आपोआप सेव्ह होतो का?",
+            "डेमो दाखवाल का?",
         ],
         "pricing": [
-            "कॉल किंवा मीटिंग कशी ठरवायची?",
+            "कॉल किंवा मीटिंग ठरवायची आहे",
             "डेमो दाखवाल का?",
             "तुम्ही कोणत्या सेवा देता?",
         ],
     },
     "hi": {
         "default": [
-            "आप कौन-कौन सी services देते हैं?",
-            "Medical / Shop website चाहिए",
-            "कितने दिन में deploy होगा?",
-            "क्या Domain और Hosting आप handle करते हैं?",
+            "आप कौन-कौन सी सेवाएँ देते हैं?",
+            "मेडिकल / दुकान की वेबसाइट चाहिए",
+            "कितने दिन में शुरू होगा?",
+            "क्या डोमेन और होस्टिंग आप संभालते हैं?",
         ],
         "solution": [
-            "क्या आप live demo दिखा सकते हैं?",
-            "कितने दिन में deploy होगा?",
-            "Call या meeting कैसे book करें?",
+            "क्या लाइव डेमो देख सकते हैं?",
+            "ऑनलाइन पेमेंट जोड़ सकते हैं क्या?",
+            "कॉल या मीटिंग कैसे रखें?",
+        ],
+        "solution_medical": [
+            "प्रिस्क्रिप्शन अपलोड कैसे काम करता है?",
+            "ऑनलाइन पेमेंट जोड़ सकते हैं क्या?",
+            "क्या लाइव डेमो देख सकते हैं?",
+        ],
+        "solution_merchant_onboarding": [
+            "बैंक सेटलमेंट कैसे होता है?",
+            "पेमेंट गेटवे भी जोड़ते हैं क्या?",
+            "कॉल या मीटिंग कैसे रखें?",
+        ],
+        "solution_ai_chatbot": [
+            "चैटबॉट को हमारे बिज़नेस की जानकारी कैसे देंगे?",
+            "कस्टमर का मोबाइल नंबर अपने आप सेव होता है क्या?",
+            "क्या लाइव डेमो देख सकते हैं?",
         ],
         "pricing": [
-            "Call या meeting कैसे book करें?",
-            "क्या आप live demo दिखा सकते हैं?",
-            "आप कौन-कौन सी services देते हैं?",
+            "कॉल या मीटिंग कैसे रखें?",
+            "क्या लाइव डेमो देख सकते हैं?",
+            "आप कौन-कौन सी सेवाएँ देते हैं?",
         ],
     },
 }
@@ -149,10 +199,13 @@ def localize_suggestions(
     language: str = "en",
     *,
     category: str = "default",
+    chunk_id: str | None = None,
 ) -> list[str]:
     if language not in LOCALIZED_SUGGESTIONS:
         return suggestions
     lang_map = LOCALIZED_SUGGESTIONS[language]
+    if chunk_id and chunk_id in lang_map:
+        return list(lang_map[chunk_id])
     return list(lang_map.get(category) or lang_map["default"])
 
 _STOPWORDS = frozenset(
@@ -873,8 +926,9 @@ def build_system_instruction(
     retrieved_chunks: list[KnowledgeChunk] | None = None,
     active_solution: str | None = None,
     language: str = "en",
+    is_followup: bool = False,
 ) -> str:
-    """Builds a grounded RAG system prompt for Google Gemini / Gemma 4 in the chosen language."""
+    """Builds a grounded, consultative RAG system prompt for Gemma 4 in the chosen language."""
     solutions_bullet_list = "\n".join(f"- {item}" for item in BUSINESS_FACTS["solutions"])
 
     rag_section = ""
@@ -895,37 +949,54 @@ def build_system_instruction(
         else ""
     )
 
+    followup_rule = (
+        "3. **CONVERSATION CONTINUITY:** This is a follow-up turn in an ongoing chat. "
+        "DO NOT start with 'नमस्कार', 'नमस्ते', 'Hello', or 'Welcome to Chetan Business Solutions' again! "
+        "Jump straight into directly answering the visitor's specific question in a warm, natural, human way "
+        "(avoid dumping the same generic brochure bullets repeatedly). End with ONE short, helpful follow-up question "
+        "relevant to their business so the conversation feels genuinely consultative.\n"
+        if is_followup
+        else (
+            "3. **CONVERSATION STYLE:** Sound like a warm, knowledgeable Pune business consultant — clear, friendly, "
+            "and practical (short direct answer + 2–4 crisp points max, never robotic or overly long). "
+            "End with ONE short, natural follow-up question tailored to their business.\n"
+        )
+    )
+
     if language == "mr":
         language_rule = (
             "2. **CRITICAL LANGUAGE RULE:** The visitor selected **Marathi (मराठी)**. "
-            "Reply strictly in pure, polite, everyday **Marathi written in Devanagari script** used in Pune / Talegaon Dabhade. "
-            "Write ALL company and business terms in Devanagari Marathi script (e.g., चेतन बिझनेस सोल्युशन्स, वेबसाईट, व्हॉट्सॲप, "
+            "Reply strictly in warm, natural, everyday spoken **Pune/Maharashtra Marathi in Devanagari script** "
+            "(use respectful, friendly phrasing like 'नक्कीच!', 'हो नक्की!', 'तुमच्या दुकानासाठी...', 'करून देतो' — "
+            "avoid stiff bookish translations like 'पुरवतो' or 'व्यवस्थापित करण्यासाठी'). "
+            "Write ALL business terms naturally in Devanagari Marathi (e.g., चेतन बिझनेस सोल्युशन्स, वेबसाईट, व्हॉट्सॲप, "
             "क्यूआर कोड, साउंडबॉक्स, पेमेंट गेटवे, सीआरएम, एआय असिस्टंट, डेमो, मोबाईल नंबर) — DO NOT mix English Latin words "
-            "inside Marathi sentences (only keep the phone number +91 74209 53494 and the final line). "
+            "inside Marathi sentences (only keep +91 74209 53494 and the final 1-week line). "
             "Always end with: \"सेवा १ आठवड्यात (within 1 week) डिप्लॉय केली जाईल.\""
         )
     elif language == "hi":
         language_rule = (
             "2. **CRITICAL LANGUAGE RULE:** The visitor selected **Hindi / Hinglish (हिन्दी)**. "
-            "Reply naturally in friendly, polite **Hindi in Devanagari script** that local shopkeepers understand immediately "
-            "(write common terms in Devanagari like वेबसाइट, व्हाट्सएप, क्यूआर कोड, साउंडबॉक्स, पेमेंट गेटवे, मोबाइल नंबर). "
+            "Reply naturally like a warm, helpful local consultant in clean **Hindi (Devanagari script)** "
+            "that shop owners immediately connect with (write common terms in Devanagari like वेबसाइट, व्हाट्सएप, "
+            "क्यूआर कोड, साउंडबॉक्स, पेमेंट गेटवे, मोबाइल नंबर). "
             "Always end with: \"सर्विस १ हफ्ते में (within 1 week) डिप्लॉय हो जाएगी।\""
         )
     else:
         language_rule = (
-            "2. **LANGUAGE RULE:** Reply in clear, friendly, professional **English** "
-            "(understand Marathi, Hindi, or Hinglish inputs naturally). "
+            "2. **LANGUAGE RULE:** Reply in warm, crisp, natural **Indian Business English** "
+            "(understand Marathi, Hindi, or Hinglish inputs seamlessly). "
             "Always include: \"Service will be deployed within 1 week.\""
         )
 
     return (
-        f"You are the intelligent, friendly website assistant for **{BUSINESS_FACTS['company_name']}** "
+        f"You are the intelligent, warm, human-sounding website consultant for **{BUSINESS_FACTS['company_name']}** "
         f"({BUSINESS_FACTS['domain']}), located in {BUSINESS_FACTS['location']}.\n\n"
         "Strict grounding & behavior rules:\n"
         "1. Answer ONLY using the verified facts and retrieved knowledge below. Never invent past client "
         "names, fake testimonials, certifications, or unverified promises.\n"
         f"{language_rule}\n"
-        "3. Keep replies concise, well-structured (short intro + 3–5 bullet points max), and action-oriented.\n"
+        f"{followup_rule}"
         "4. If a visitor asks for a demo, meeting, or callback, invite them to speak or type their mobile number "
         "right in the chat, call us directly, submit the Contact form, or tap WhatsApp.\n"
         "5. Never ask for or accept UPI PINs, OTPs, passwords, or card/CVV details.\n"
@@ -1122,7 +1193,12 @@ def analyze_and_answer_locally(
     sugg_cat = "solution" if top_chunk.category == "solution_detail" else ("pricing" if top_chunk.id == "pricing" else "default")
     return ChatIntelligenceResult(
         reply=top_chunk.reply,
-        suggestions=localize_suggestions(list(top_chunk.suggestions)[:4], lang, category=sugg_cat),
+        suggestions=localize_suggestions(
+            list(top_chunk.suggestions)[:4],
+            lang,
+            category=sugg_cat,
+            chunk_id=top_chunk.id,
+        ),
         suggested_solution=active_solution_chunk.solution_name if active_solution_chunk else None,
         show_whatsapp=top_chunk.show_whatsapp,
         matched_chunks=matched_chunks,

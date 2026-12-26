@@ -144,6 +144,12 @@ function prepareTextForSpeech(text, langCode = 'en') {
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
     .replace(/[•*#]/g, ' ');
 
+  // Read phone numbers clearly digit-by-digit instead of as a giant number
+  clean = clean.replace(
+    /\+?91[\s-]?(\d{5})[\s-]?(\d{5})/g,
+    (_, p1, p2) => `${p1.split('').join(' ')}, ${p2.split('').join(' ')}`,
+  );
+
   if (langCode === 'mr') {
     for (const [pattern, replacement] of MARATHI_SPEECH_REPLACEMENTS) {
       clean = clean.replace(pattern, replacement);
@@ -157,7 +163,7 @@ function prepareTextForSpeech(text, langCode = 'en') {
   return clean.replace(/\s+/g, ' ').trim();
 }
 
-function splitSpeechChunks(text, maxLen = 180) {
+function splitSpeechChunks(text, maxLen = 135) {
   const sentences = String(text || '')
     .split(/(?<=[।.!?])\s+|\n+/)
     .map((s) => s.trim())
@@ -267,6 +273,8 @@ export default function ChatAssistant() {
   const spokenTranscriptRef = useRef('');
   const voicesRef = useRef([]);
   const speakSessionRef = useRef(0);
+  const currentUtteranceRef = useRef(null);
+  const speakTimerRef = useRef(null);
 
   const speechSupported = Boolean(getSpeechRecognitionCtor());
   const ttsSupported =
@@ -339,6 +347,11 @@ export default function ChatAssistant() {
 
   const stopSpeaking = () => {
     speakSessionRef.current += 1;
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
+    currentUtteranceRef.current = null;
     if (ttsSupported) {
       window.speechSynthesis.cancel();
     }
@@ -387,6 +400,7 @@ export default function ChatAssistant() {
     const speakChunkAt = (index) => {
       if (speakSessionRef.current !== sessionId || index >= chunks.length) {
         if (speakSessionRef.current === sessionId) {
+          currentUtteranceRef.current = null;
           setSpeakingMsgId(null);
         }
         return;
@@ -399,17 +413,25 @@ export default function ChatAssistant() {
       } else {
         utterance.lang = msgLangCfg.speechLang;
       }
-      utterance.rate = msgLang === 'mr' || msgLang === 'hi' ? 0.94 : 0.98;
-      utterance.onend = () => speakChunkAt(index + 1);
+      utterance.rate = msgLang === 'mr' || msgLang === 'hi' ? 0.92 : 0.98;
+      utterance.pitch = msgLang === 'mr' || msgLang === 'hi' ? 1.02 : 1.0;
+      utterance.onend = () => {
+        if (speakSessionRef.current !== sessionId) return;
+        speakTimerRef.current = setTimeout(() => speakChunkAt(index + 1), 60);
+      };
       utterance.onerror = () => {
         if (speakSessionRef.current === sessionId) {
+          currentUtteranceRef.current = null;
           setSpeakingMsgId(null);
         }
       };
+      // Retain strong reference so Chrome never garbage-collects active utterance mid-speech
+      currentUtteranceRef.current = utterance;
       window.speechSynthesis.speak(utterance);
     };
 
-    speakChunkAt(0);
+    // Wait 90ms after cancel() so Chrome/Edge flushes prior speech cleanly and keeps chosenVoice
+    speakTimerRef.current = setTimeout(() => speakChunkAt(0), 90);
   };
 
   const handleSelectLanguage = (langCode) => {
