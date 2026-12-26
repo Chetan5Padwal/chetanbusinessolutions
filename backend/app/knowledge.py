@@ -898,16 +898,18 @@ def build_system_instruction(
     if language == "mr":
         language_rule = (
             "2. **CRITICAL LANGUAGE RULE:** The visitor selected **Marathi (मराठी)**. "
-            "Reply naturally in clear, polite, everyday **Marathi (Devanagari script)** used in Pune / Talegaon Dabhade "
-            "(you may keep familiar English business terms like Website, WhatsApp, QR Code, Soundbox, Payment Gateway naturally). "
+            "Reply strictly in pure, polite, everyday **Marathi written in Devanagari script** used in Pune / Talegaon Dabhade. "
+            "Write ALL company and business terms in Devanagari Marathi script (e.g., चेतन बिझनेस सोल्युशन्स, वेबसाईट, व्हॉट्सॲप, "
+            "क्यूआर कोड, साउंडबॉक्स, पेमेंट गेटवे, सीआरएम, एआय असिस्टंट, डेमो, मोबाईल नंबर) — DO NOT mix English Latin words "
+            "inside Marathi sentences (only keep the phone number +91 74209 53494 and the final line). "
             "Always end with: \"सेवा १ आठवड्यात (within 1 week) डिप्लॉय केली जाईल.\""
         )
     elif language == "hi":
         language_rule = (
             "2. **CRITICAL LANGUAGE RULE:** The visitor selected **Hindi / Hinglish (हिन्दी)**. "
-            "Reply naturally in friendly, easy-to-read **Hindi or Hinglish** (match how the visitor writes/speaks — simple Hindi/Hinglish "
-            "that local shopkeepers understand immediately). "
-            "Always end with: \"Service 1 हफ्ते में (within 1 week) deploy हो जाएगी।\""
+            "Reply naturally in friendly, polite **Hindi in Devanagari script** that local shopkeepers understand immediately "
+            "(write common terms in Devanagari like वेबसाइट, व्हाट्सएप, क्यूआर कोड, साउंडबॉक्स, पेमेंट गेटवे, मोबाइल नंबर). "
+            "Always end with: \"सर्विस १ हफ्ते में (within 1 week) डिप्लॉय हो जाएगी।\""
         )
     else:
         language_rule = (

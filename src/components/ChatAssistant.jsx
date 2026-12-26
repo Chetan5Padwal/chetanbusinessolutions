@@ -30,7 +30,7 @@ const LANGUAGE_CONFIGS = {
     shortLabel: 'मराठी',
     speechLang: 'mr-IN',
     greeting:
-      'नमस्कार! **Chetan Business Solutions** मध्ये तुमचे स्वागत आहे.\nतुम्ही येथे **🎤 बोलून** किंवा **टाईप करून** वेबसाईट, मेडिकल/दुकान ऑर्डरिंग पोर्टल, QR व Soundbox, Payment Gateway किंवा AI चॅटबॉटबद्दल विचारू शकता!',
+      'नमस्कार! **चेतन बिझनेस सोल्युशन्स** मध्ये तुमचे स्वागत आहे.\nतुम्ही येथे **🎤 बोलून** किंवा **टाईप करून** वेबसाईट, मेडिकल किंवा दुकानाचे ऑर्डरिंग पोर्टल, क्यूआर व साउंडबॉक्स, पेमेंट गेटवे किंवा एआय चॅटबॉटबद्दल विचारू शकता!',
     placeholder: 'मराठीत टाईप करा किंवा 🎤 बोलून विचारा...',
     listeningLabel: 'ऐकत आहे... कृपया मराठीत बोला',
     thinkingLabel: 'उत्तर तयार करत आहे...',
@@ -95,13 +95,137 @@ function getSpeechRecognitionCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
-function stripMarkdownForSpeech(text) {
-  return String(text || '')
+const MARATHI_SPEECH_REPLACEMENTS = [
+  [/\(\s*within\s+1\s+week\s*\)/gi, ''],
+  [/Chetan Business Solutions/gi, 'चेतन बिझनेस सोल्युशन्स'],
+  [/Google Sheets?/gi, 'गुगल शीट्स'],
+  [/Payment Gateway/gi, 'पेमेंट गेटवे'],
+  [/WhatsApp/gi, 'व्हॉट्सॲप'],
+  [/Soundbox/gi, 'साउंडबॉक्स'],
+  [/Website/gi, 'वेबसाईट'],
+  [/QR\s*Code/gi, 'क्यूआर कोड'],
+  [/\bQR\b/gi, 'क्यूआर'],
+  [/\bCRM\b/gi, 'सीआरएम'],
+  [/\bCBS\b/gi, 'सीबीएस'],
+  [/\bRAG\b/gi, 'रॅग'],
+  [/\bFAQ\b/gi, 'एफएक्यू'],
+  [/\bUPI\b/gi, 'यूपीआय'],
+  [/\bKYC\b/gi, 'केवायसी'],
+  [/\bAI\b/gi, 'एआय'],
+  [/\bdemo\b/gi, 'डेमो'],
+  [/\bmobile number\b/gi, 'मोबाईल नंबर'],
+  [/\bdeploy\b/gi, 'डिप्लॉय'],
+];
+
+const HINDI_SPEECH_REPLACEMENTS = [
+  [/\(\s*within\s+1\s+week\s*\)/gi, ''],
+  [/Chetan Business Solutions/gi, 'चेतन बिज़नेस सॉल्यूशंस'],
+  [/Google Sheets?/gi, 'गूगल शीट्स'],
+  [/Payment Gateway/gi, 'पेमेंट गेटवे'],
+  [/WhatsApp/gi, 'व्हाट्सएप'],
+  [/Soundbox/gi, 'साउंडबॉक्स'],
+  [/Website/gi, 'वेबसाइट'],
+  [/QR\s*Code/gi, 'क्यूआर कोड'],
+  [/\bQR\b/gi, 'क्यूआर'],
+  [/\bCRM\b/gi, 'सीआरएम'],
+  [/\bAI\b/gi, 'एआई'],
+  [/\bUPI\b/gi, 'यूपीआई'],
+  [/\bService\b/gi, 'सर्विस'],
+  [/\bdeploy\b/gi, 'डिप्लॉय'],
+  [/\bmobile number\b/gi, 'मोबाइल नंबर'],
+  [/\btechnical setup\b/gi, 'टेक्निकल सेटअप'],
+  [/\bbackend\b/gi, 'बैकएंड'],
+];
+
+function prepareTextForSpeech(text, langCode = 'en') {
+  let clean = String(text || '')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
-    .replace(/[•*#]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
+    .replace(/[•*#]/g, ' ');
+
+  if (langCode === 'mr') {
+    for (const [pattern, replacement] of MARATHI_SPEECH_REPLACEMENTS) {
+      clean = clean.replace(pattern, replacement);
+    }
+  } else if (langCode === 'hi') {
+    for (const [pattern, replacement] of HINDI_SPEECH_REPLACEMENTS) {
+      clean = clean.replace(pattern, replacement);
+    }
+  }
+
+  return clean.replace(/\s+/g, ' ').trim();
+}
+
+function splitSpeechChunks(text, maxLen = 180) {
+  const sentences = String(text || '')
+    .split(/(?<=[।.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks = [];
+  let current = '';
+  for (const sentence of sentences) {
+    if (!current) {
+      current = sentence;
+    } else if (current.length + 1 + sentence.length <= maxLen) {
+      current = `${current} ${sentence}`;
+    } else {
+      chunks.push(current);
+      current = sentence;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.length > 0 ? chunks : [text];
+}
+
+function selectBestVoice(voices, langCode) {
+  if (!Array.isArray(voices) || voices.length === 0) return null;
+  const norm = (v) => String(v?.lang || '').toLowerCase().replace('_', '-');
+  const scoreName = (v) => {
+    const n = String(v?.name || '').toLowerCase();
+    let s = 0;
+    if (n.includes('natural') || n.includes('neural')) s += 40;
+    if (n.includes('google')) s += 35;
+    if (n.includes('aarohi') || n.includes('manohar') || n.includes('swara') || n.includes('madhur') || n.includes('neerja')) s += 30;
+    if (n.includes('online')) s += 15;
+    if (n.includes('india')) s += 10;
+    return s;
+  };
+  const pickFrom = (predicate) => {
+    const matches = voices.filter(predicate);
+    if (matches.length === 0) return null;
+    return matches.sort((a, b) => scoreName(b) - scoreName(a))[0];
+  };
+
+  if (langCode === 'mr') {
+    // 1. Native Marathi voice (mr-IN / mr)
+    // 2. Devanagari Indian Hindi voice (hi-IN / hi) — pronounces Marathi in Indian accent, never English!
+    // 3. Indian English (en-IN) only as last resort
+    return (
+      pickFrom((v) => norm(v) === 'mr-in') ||
+      pickFrom((v) => norm(v).startsWith('mr')) ||
+      pickFrom((v) => norm(v) === 'hi-in') ||
+      pickFrom((v) => norm(v).startsWith('hi')) ||
+      pickFrom((v) => norm(v) === 'en-in') ||
+      null
+    );
+  }
+  if (langCode === 'hi') {
+    return (
+      pickFrom((v) => norm(v) === 'hi-in') ||
+      pickFrom((v) => norm(v).startsWith('hi')) ||
+      pickFrom((v) => norm(v) === 'mr-in') ||
+      pickFrom((v) => norm(v) === 'en-in') ||
+      null
+    );
+  }
+  return (
+    pickFrom((v) => norm(v) === 'en-in') ||
+    pickFrom((v) => norm(v) === 'en-gb') ||
+    pickFrom((v) => norm(v).startsWith('en')) ||
+    null
+  );
 }
 
 /**
@@ -141,11 +265,29 @@ export default function ChatAssistant() {
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
   const spokenTranscriptRef = useRef('');
+  const voicesRef = useRef([]);
+  const speakSessionRef = useRef(0);
 
   const speechSupported = Boolean(getSpeechRecognitionCtor());
   const ttsSupported =
     typeof window !== 'undefined' && 'speechSynthesis' in window;
   const activeLangCfg = LANGUAGE_CONFIGS[selectedLang || 'en'];
+
+  // Preload browser speechSynthesis voices (Chrome/Edge populate them asynchronously)
+  useEffect(() => {
+    if (!ttsSupported) return;
+    const loadVoices = () => {
+      const list = window.speechSynthesis.getVoices();
+      if (list && list.length > 0) {
+        voicesRef.current = list;
+      }
+    };
+    loadVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', loadVoices);
+    };
+  }, [ttsSupported]);
 
   useEffect(() => {
     if (isOpen) {
@@ -196,6 +338,7 @@ export default function ChatAssistant() {
   }
 
   const stopSpeaking = () => {
+    speakSessionRef.current += 1;
     if (ttsSupported) {
       window.speechSynthesis.cancel();
     }
@@ -209,15 +352,64 @@ export default function ChatAssistant() {
       return;
     }
     stopSpeaking();
-    const utterance = new SpeechSynthesisUtterance(
-      stripMarkdownForSpeech(msg.content),
-    );
-    utterance.lang = activeLangCfg.speechLang;
-    utterance.rate = 0.98;
-    utterance.onend = () => setSpeakingMsgId(null);
-    utterance.onerror = () => setSpeakingMsgId(null);
+
+    const msgLang = msg.lang || selectedLang || 'en';
+    const msgLangCfg = LANGUAGE_CONFIGS[msgLang] || LANGUAGE_CONFIGS.en;
+    const liveVoices = window.speechSynthesis.getVoices();
+    if (liveVoices && liveVoices.length > 0) {
+      voicesRef.current = liveVoices;
+    }
+
+    const chosenVoice = selectBestVoice(voicesRef.current, msgLang);
+    const chosenLangLower = String(chosenVoice?.lang || '').toLowerCase();
+
+    // Let user know gently if their browser lacks both Marathi & Hindi voice packs
+    if (
+      (msgLang === 'mr' || msgLang === 'hi') &&
+      voicesRef.current.length > 0 &&
+      !chosenLangLower.startsWith('mr') &&
+      !chosenLangLower.startsWith('hi')
+    ) {
+      setVoiceNotice(
+        msgLang === 'mr'
+          ? 'टीप: या ब्राउझरमध्ये मराठी/हिंदी आवाज उपलब्ध नाही — सर्वोत्तम मराठी आवाजासाठी Microsoft Edge किंवा Android Chrome वापरा.'
+          : 'नोट: इस ब्राउज़र में हिंदी आवाज़ उपलब्ध नहीं है — बेहतर आवाज़ के लिए Microsoft Edge या Android Chrome का उपयोग करें।',
+      );
+    }
+
+    const speechText = prepareTextForSpeech(msg.content, msgLang);
+    if (!speechText) return;
+
+    const chunks = splitSpeechChunks(speechText);
+    const sessionId = speakSessionRef.current;
     setSpeakingMsgId(msg.id);
-    window.speechSynthesis.speak(utterance);
+
+    const speakChunkAt = (index) => {
+      if (speakSessionRef.current !== sessionId || index >= chunks.length) {
+        if (speakSessionRef.current === sessionId) {
+          setSpeakingMsgId(null);
+        }
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(chunks[index]);
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
+        // CRITICAL: Match utterance.lang to chosenVoice.lang so Chrome never falls back to English
+        utterance.lang = chosenVoice.lang;
+      } else {
+        utterance.lang = msgLangCfg.speechLang;
+      }
+      utterance.rate = msgLang === 'mr' || msgLang === 'hi' ? 0.94 : 0.98;
+      utterance.onend = () => speakChunkAt(index + 1);
+      utterance.onerror = () => {
+        if (speakSessionRef.current === sessionId) {
+          setSpeakingMsgId(null);
+        }
+      };
+      window.speechSynthesis.speak(utterance);
+    };
+
+    speakChunkAt(0);
   };
 
   const handleSelectLanguage = (langCode) => {
@@ -229,6 +421,7 @@ export default function ChatAssistant() {
       const welcomeMsg = {
         id: `welcome-${langCode}-${Date.now()}`,
         role: 'assistant',
+        lang: langCode,
         isWelcome: true,
         content: cfg.greeting,
         suggestions: cfg.quickPrompts,
@@ -287,6 +480,7 @@ export default function ChatAssistant() {
         {
           id: `a-${Date.now()}`,
           role: 'assistant',
+          lang: effectiveLang,
           content: result.reply,
           suggestions: result.suggestions || [],
           suggestedSolution: result.suggestedSolution || null,
